@@ -1,0 +1,52 @@
+name: Release
+
+# Publishes a GitHub release with installable APKs.
+# Runs when a v* tag is pushed, or manually with the tag to create.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build
+        run: ./gradlew testDebugUnitTest assembleRelease
+      - name: Name the APKs
+        run: |
+          mkdir dist
+          cd app/build/outputs/apk/release
+          cp app-universal-release.apk "$GITHUB_WORKSPACE/dist/BuffUp-$TAG.apk"
+          cp app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/dist/BuffUp-$TAG-arm64.apk"
+          cp app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/dist/BuffUp-$TAG-armv7.apk"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: BuffUp ${{ env.TAG }}
+          files: dist/*.apk
+          body: |
+            Install on Android 8.0 or newer:
+
+            - **BuffUp-${{ env.TAG }}-arm64.apk** for most phones from the last several years
+            - **BuffUp-${{ env.TAG }}.apk** works on any supported phone, but is larger
+            - **BuffUp-${{ env.TAG }}-armv7.apk** for older 32-bit phones
+
+            Download the APK on your phone, open it, and allow installs from your browser when asked.
+            These builds are signed with the shared development key in the repository.

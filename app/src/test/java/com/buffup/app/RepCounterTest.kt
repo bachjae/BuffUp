@@ -1,0 +1,118 @@
+package com.buffup.app
+
+import com.buffup.app.game.Exercise
+import com.buffup.app.pose.Joint
+import com.buffup.app.pose.Joint.*
+import com.buffup.app.pose.PoseFrame
+import com.buffup.app.pose.Pt
+import com.buffup.app.pose.RepCounter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
+
+class RepCounterTest {
+    private fun frame(vararg pts: Pair<Joint, Pt>) = PoseFrame(mapOf(*pts), aspect = 1f)
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+    private fun both(l: Joint, r: Joint, x: Float, y: Float) = arrayOf(l to Pt(x - 0.05f, y), r to Pt(x + 0.05f, y))
+
+    /** Front view of a squat: hips sink toward knee height, shins stay put. t = depth 0..1. */
+    private fun squat(t: Float) = frame(
+        *both(L_SHOULDER, R_SHOULDER, 0.5f, lerp(0.25f, 0.42f, t)),
+        *both(L_HIP, R_HIP, 0.5f, lerp(0.50f, 0.67f, t)),
+        *both(L_KNEE, R_KNEE, 0.5f, 0.70f),
+        *both(L_ANKLE, R_ANKLE, 0.5f, 0.90f),
+    )
+
+    /** Side view of a push-up, head to the left. Shoulder drops and the elbow bends. */
+    private fun pushUp(t: Float): PoseFrame {
+        val shoulderY = lerp(0.50f, 0.66f, t)
+        val wrist = Pt(0.30f, 0.72f)
+        val shoulder = Pt(0.30f, shoulderY)
+        val elbow = Pt(lerp(0.30f, 0.40f, t), (shoulderY + wrist.y) / 2)
+        return frame(
+            L_SHOULDER to shoulder, L_ELBOW to elbow, L_WRIST to wrist,
+            L_HIP to Pt(0.55f, shoulderY + 0.04f), L_KNEE to Pt(0.72f, 0.68f), L_ANKLE to Pt(0.88f, 0.72f),
+        )
+    }
+
+    /** Side view of a sit-up: torso swings up around the hip, knees bent. */
+    private fun sitUp(t: Float): PoseFrame {
+        val hip = Pt(0.5f, 0.7f)
+        val a = Math.toRadians(lerp(175f, 70f, t).toDouble())
+        val shoulder = Pt(hip.x + 0.25f * cos(a).toFloat(), hip.y - 0.25f * sin(a).toFloat())
+        return frame(L_SHOULDER to shoulder, L_HIP to hip, L_KNEE to Pt(0.66f, 0.56f), L_ANKLE to Pt(0.78f, 0.7f))
+    }
+
+    /** Front view of a jumping jack: both arms sweep from the sides to overhead. */
+    private fun jack(t: Float, rightArm: Boolean = true): PoseFrame {
+        fun wrist(sx: Float, dir: Float, tt: Float): Pt {
+            val a = Math.toRadians(lerp(15f, 165f, tt).toDouble())
+            return Pt(sx + dir * 0.22f * sin(a).toFloat(), 0.3f + 0.22f * cos(a).toFloat())
+        }
+        return frame(
+            L_SHOULDER to Pt(0.42f, 0.3f), R_SHOULDER to Pt(0.58f, 0.3f),
+            L_HIP to Pt(0.45f, 0.55f), R_HIP to Pt(0.55f, 0.55f),
+            L_WRIST to wrist(0.42f, -1f, t), R_WRIST to wrist(0.58f, 1f, if (rightArm) t else 0f),
+        )
+    }
+
+    private fun run(counter: RepCounter, reps: Int, depth: Float = 1f, pose: (Float) -> PoseFrame): Pair<Int, Int> {
+        var count = 0
+        var perfect = 0
+        var now = 0L
+        repeat(reps) {
+            val steps = 15
+            for (i in 0..2 * steps) {
+                val t = depth * (if (i <= steps) i else 2 * steps - i) / steps.toFloat()
+                val u = counter.update(pose(t), now)
+                if (u.repCompleted) { count++; if (u.perfect) perfect++ }
+                now += 33
+            }
+            repeat(6) { counter.update(pose(0f), now); now += 33 }
+        }
+        return count to perfect
+    }
+
+    @Test fun countsSquats() = assertEquals(5 to 5, run(RepCounter(Exercise.SQUAT), 5, pose = ::squat))
+    @Test fun countsPushUps() = assertEquals(5, run(RepCounter(Exercise.PUSHUP), 5, pose = ::pushUp).first)
+    @Test fun countsSitUps() = assertEquals(4, run(RepCounter(Exercise.SITUP), 4, pose = ::sitUp).first)
+    @Test fun countsJacks() = assertEquals(6, run(RepCounter(Exercise.JACK), 6, pose = ::jack).first)
+
+    @Test fun shallowSquatDoesNotCount() =
+        assertEquals(0, run(RepCounter(Exercise.SQUAT), 4, depth = 0.5f, pose = ::squat).first)
+
+    @Test fun fullButNotDeepSquatIsNotPerfect() =
+        assertEquals(3 to 0, run(RepCounter(Exercise.SQUAT), 3, depth = 0.85f, pose = ::squat))
+
+    @Test fun oneArmWaveIsNotAJack() =
+        assertEquals(0, run(RepCounter(Exercise.JACK), 3) { jack(it, rightArm = false) }.first)
+
+    @Test fun standingStillIsNotAPushUpOrSitUp() {
+        assertEquals(0, run(RepCounter(Exercise.PUSHUP), 3, pose = ::squat).first)
+        assertEquals(0, run(RepCounter(Exercise.SITUP), 3, pose = ::squat).first)
+    }
+
+    @Test fun jitterAtThresholdCountsOnce() {
+        val c = RepCounter(Exercise.SQUAT)
+        var count = 0
+        var now = 0L
+        fun feed(t: Float) { if (c.update(squat(t), now).repCompleted) count++; now += 33 }
+        repeat(10) { feed(it / 10f) }
+        repeat(30) { feed(if (it % 2 == 0) 0.72f else 0.66f) } // wobble around the enter line
+        repeat(10) { feed(1f - it / 10f) }
+        repeat(5) { feed(0f) }
+        assertEquals(1, count)
+    }
+
+    @Test fun losesTrackingWhenJointsAreMissingOrUnsure() {
+        val c = RepCounter(Exercise.SQUAT)
+        assertFalse(c.update(null, 0).tracking)
+        assertFalse(c.update(frame(L_HIP to Pt(0.5f, 0.5f)), 33).tracking)
+        val unsure = PoseFrame(squat(0f).pts.mapValues { it.value.copy(conf = 0.2f) }, 1f)
+        assertFalse(c.update(unsure, 66).tracking)
+        assertTrue(c.update(squat(0f), 99).tracking)
+    }
+}
