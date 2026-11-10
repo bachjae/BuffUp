@@ -14,19 +14,23 @@ import androidx.compose.ui.unit.sp
 import com.buffup.app.R
 import com.buffup.app.game.Exercise
 
+/** Slate stone panels over a dark backdrop, with saturated accents for anything tappable. */
 object Palette {
-    val Bg = Color(0xFF141024)
-    val Panel = Color(0xFF211A3D)
-    val PanelHi = Color(0xFF2D2552)
-    val Line = Color(0xFF3D3470)
-    val Ink = Color(0xFF0B0816)
-    val Text = Color(0xFFF4F1FF)
-    val TextDim = Color(0xFFA9A2CC)
-    val Lime = Color(0xFFC6FF3D)
-    val Red = Color(0xFFFF3B5C)
+    val Bg = Color(0xFF262338)
+    val Panel = Color(0xFF4D4968)
+    val PanelHi = Color(0xFF6B6790)
+    val PanelLo = Color(0xFF38354D)
+    val Inset = Color(0xFF2A2740)
+    val Line = Color(0xFF6B6790)
+    val Ink = Color(0xFF17141F)
+    val Text = Color(0xFFFFFFFF)
+    val TextDim = Color(0xFFC0BBDA)
+    val Title = Color(0xFFD2B8FF)
+    val Lime = Color(0xFF5FCF6C)
+    val Red = Color(0xFFF0485E)
     val Gold = Color(0xFFFFC83D)
     val Cyan = Color(0xFF5CE1FF)
-    val Purple = Color(0xFF8B5CFF)
+    val Purple = Color(0xFF9B6BFF)
     val Orange = Color(0xFFFF8A3D)
 }
 

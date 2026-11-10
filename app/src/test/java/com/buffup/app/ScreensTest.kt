@@ -14,6 +14,7 @@ import com.buffup.app.game.BattleState
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
+import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Progression
 import com.buffup.app.pose.Joint
 import com.buffup.app.pose.PoseFrame
@@ -24,6 +25,7 @@ import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
 import com.buffup.app.ui.screens.ResultScreen
 import com.buffup.app.ui.screens.StageDialog
+import com.buffup.app.ui.screens.WardrobeScreen
 import com.buffup.app.ui.theme.BuffUpTheme
 import com.buffup.app.ui.theme.Palette
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -50,9 +52,10 @@ class ScreensTest {
             statXp = mapOf(Exercise.PUSHUP to 48, Exercise.SQUAT to 90, Exercise.SITUP to 12, Exercise.JACK to 30),
             totalReps = mapOf(Exercise.PUSHUP to 48, Exercise.SQUAT to 90, Exercise.SITUP to 12, Exercise.JACK to 30),
             stageStars = mapOf(1 to 3, 2 to 3, 3 to 2, 4 to 1), relics = setOf(GameData.RELIC_BOOTS),
+            look = HeroLook(body = 1, skin = 1, hair = 1, hairColor = 3, outfit = 1, accessory = 1, weapon = 2),
             streak = 3, bestStreak = 5, lastActiveDay = today - 1, battlesWon = 6, bestCombo = 9,
         ),
-        BattleResult(4, true, mapOf(Exercise.SQUAT to 14, Exercise.PUSHUP to 6), 3, 7, 0.5f, 60_000), today,
+        BattleResult(GameData.stage(5), true, mapOf(Exercise.SQUAT to 14, Exercise.PUSHUP to 6), 3, 7, 0.5f, 60_000, powerStrikes = 2), today,
     )
 
     private fun shot(name: String, content: @Composable () -> Unit) {
@@ -62,23 +65,27 @@ class ScreensTest {
     }
 
     private fun tabs(tab: Int) = shot("tab$tab") {
-        MainTabs(save.first, today, tab, {}, { _, _ -> }, {}, {}, {}, {})
+        MainTabs(save.first, today, tab, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {})
     }
 
-    @Test fun onboarding() = shot("onboarding") { OnboardingScreen {} }
+    @Test fun onboarding() = shot("onboarding") { OnboardingScreen { _, _ -> } }
     @Test fun home() = tabs(0)
     @Test fun adventure() = tabs(1)
     @Test fun hero() = tabs(2)
     @Test fun shop() = tabs(3)
 
-    @Test fun stageDialog() = shot("stage_dialog") { StageDialog(save.first, GameData.stage(5), {}) {} }
+    @Test fun stageDialog() = shot("stage_dialog") { StageDialog(save.first, GameData.stage(6), {}) {} }
+
+    @Test fun bossDialog() = shot("boss_dialog") { StageDialog(save.first, GameData.stage(10), {}) {} }
+
+    @Test fun wardrobe() = shot("wardrobe") { WardrobeScreen(save.first.copy(look = save.first.look.copy(outfit = 3)), {}, {}, {}, {}) }
 
     @Test fun victory() = shot("victory") {
-        ResultScreen(save.second, save.first, GameData.stage(5), {}, {}, {})
+        ResultScreen(save.second, save.first, GameData.stage(6), {}, {}, {})
     }
 
     @Test fun defeat() {
-        val lost = Progression.applyResult(save.first, BattleResult(5, false, mapOf(Exercise.JACK to 9), 0, 4, 0f, 40_000), today)
+        val lost = Progression.applyResult(save.first, BattleResult(GameData.stage(6), false, mapOf(Exercise.JACK to 9), 0, 4, 0f, 40_000), today)
         shot("defeat") { ResultScreen(lost.second, lost.first, null, {}, {}, {}) }
     }
 
@@ -96,13 +103,14 @@ class ScreensTest {
     private fun battle(name: String, state: BattleState, tracking: Boolean = true) = shot(name) {
         Box(Modifier.fillMaxSize().background(Color(0xFF4A5560)))
         if (tracking) SkeletonOverlay(squatPose(), false, Palette.Cyan, Modifier.fillMaxSize())
-        BattleHud(state, Exercise.SQUAT, 0.8f, tracking, {}, {}, {}, {}, {})
+        BattleHud(save.first.look, state, Exercise.SQUAT, 0.8f, tracking, {}, {}, {}, {}, {})
     }
 
     private fun fighting(): BattleState {
         var s = BattleState(BattleConfig.from(save.first, GameData.stage(10))).tick(5000, true)
-        repeat(6) { s = s.rep(Exercise.SQUAT, it == 5).tick(1500, true) }
-        return s.tick(6000, true).rep(Exercise.SQUAT, false).rep(Exercise.SQUAT, true)
+        repeat(7) { s = s.rep(Exercise.PUSHUP, it == 5).tick(2400, true) }
+        // Past the 20 second mark, so the boss has shifted once and power is charged.
+        return s.tick(4000, true).rep(Exercise.SQUAT, false).rep(Exercise.SQUAT, true)
     }
 
     @Test fun battleCountdown() = battle("battle_countdown", BattleState(BattleConfig.from(save.first, GameData.stage(10))).tick(1500, true))

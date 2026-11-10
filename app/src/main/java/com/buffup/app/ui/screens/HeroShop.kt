@@ -1,131 +1,176 @@
 package com.buffup.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.buffup.app.game.Cosmetic
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
+import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Progression.baseDamage
 import com.buffup.app.game.Progression.currentStreak
+import com.buffup.app.game.Progression.level
+import com.buffup.app.game.Progression.maxHp
+import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Progression.statLevel
 import com.buffup.app.game.Relic
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
+import com.buffup.app.ui.components.GroundShadow
+import com.buffup.app.ui.components.HeroSprite
 import com.buffup.app.ui.components.Label
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
-import com.buffup.app.ui.components.ScreenPadding
+import com.buffup.app.ui.components.Scene
 import com.buffup.app.ui.components.SectionTitle
 import com.buffup.app.ui.components.Sprite
 import com.buffup.app.ui.components.StatBar
 import com.buffup.app.ui.components.Tag
+import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
 
 @Composable
-fun HeroScreen(save: GameSave, today: Long, onVoice: (Boolean) -> Unit, onFrontCamera: (Boolean) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Label("HERO", pixel(30.sp, Palette.Lime))
-        HeroCard(save)
-
-        SectionTitle("Stats")
-        Panel {
-            Exercise.entries.forEachIndexed { i, ex ->
-                if (i > 0) Spacer(Modifier.height(14.dp))
-                val statXp = save.statXp[ex] ?: 0
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Sprite(ex.art, Modifier.size(40.dp), frame = 1, tint = ex.color)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label(ex.stat, pixel(17.sp), Modifier.weight(1f))
-                            Tag("LV ${save.statLevel(ex)}", ex.color)
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        StatBar(Progression.statProgress(statXp), ex.color, Modifier.fillMaxWidth(), height = 10.dp)
-                        Spacer(Modifier.height(3.dp))
-                        BodyText("${save.totalReps[ex] ?: 0} ${ex.label.lowercase()} · ${save.baseDamage(ex)} damage per rep", size = 12)
-                    }
-                }
+fun HeroScreen(
+    save: GameSave,
+    today: Long,
+    onVoice: (Boolean) -> Unit,
+    onFrontCamera: (Boolean) -> Unit,
+    onLook: (HeroLook) -> Unit,
+    onWear: (Cosmetic) -> Unit,
+    onBuyCosmetic: (Cosmetic) -> Unit,
+) {
+    var wardrobe by rememberSaveable { mutableStateOf(false) }
+    if (wardrobe) {
+        WardrobeScreen(save, onLook, onWear, onBuyCosmetic, onBack = { wardrobe = false })
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        Scene(GameData.zones[save.nextStage().zone - 1].art, Modifier.fillMaxWidth().height(250.dp)) {
+            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                LevelChip(save, Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Counter("ic_heart", "${save.maxHp()}")
+            }
+            Box(Modifier.align(BiasAlignment(-0.5f, PATH_BIAS + 0.08f)), Alignment.BottomCenter) {
+                GroundShadow(Modifier.size(width = 84.dp, height = 14.dp).offset(y = 4.dp))
+                HeroSprite(save.look, Modifier.size(144.dp), bob = true)
+            }
+            Column(Modifier.align(BiasAlignment(0.8f, 0.55f)).width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Label(save.heroName, pixel(24.sp), maxLines = 1, outline = Palette.Ink)
+                Spacer(Modifier.height(6.dp))
+                PixelButton("CUSTOMIZE", { wardrobe = true }, Modifier.fillMaxWidth(), color = Palette.Purple, height = 44.dp, fontSize = 16)
             }
         }
-
-        SectionTitle("Records")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Record("ic_trophy", "${save.battlesWon}", "Battles won", Modifier.weight(1f))
-            Record("ic_flame", "${save.bestCombo}x", "Best combo", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Record("ic_flame", "${save.currentStreak(today)} / ${save.bestStreak}", "Streak / best", Modifier.weight(1f))
-            Record("ic_star", "${save.stageStars.values.sum()} / ${GameData.stages.size * 3}", "Stars", Modifier.weight(1f))
-        }
-
-        SectionTitle("Settings")
-        Panel(padding = 0.dp) {
-            Toggle(if (save.voiceEnabled) "ic_sound" else "ic_sound_off", "Voice rep counter", "Calls out reps so you never have to look.", save.voiceEnabled, onVoice)
-            Box(Modifier.fillMaxWidth().height(2.dp).background(Palette.Line))
-            Toggle("ic_camera", "Front camera", "Turn off to use the rear camera with a spotter.", save.frontCamera, onFrontCamera)
-        }
-
-        if (save.history.isNotEmpty()) {
-            SectionTitle("Recent sessions")
-            Panel(padding = 0.dp) {
-                save.history.take(8).forEachIndexed { i, s ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().height(2.dp).background(Palette.Line))
-                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Sprite(s.art, Modifier.size(32.dp), frame = 0)
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SectionTitle("Stats")
+            Panel(Modifier.fillMaxWidth()) {
+                Exercise.entries.forEachIndexed { i, ex ->
+                    if (i > 0) Spacer(Modifier.height(12.dp))
+                    val statXp = save.statXp[ex] ?: 0
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(46.dp).pixelBox(Palette.Inset, bevel = false, px = 2.dp), Alignment.Center) {
+                            Sprite(ex.art, Modifier.size(38.dp), frame = 1, tint = ex.color)
+                        }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Label(s.title, pixel(15.sp), maxLines = 1)
-                            BodyText(
-                                when (today - s.day) { 0L -> "Today"; 1L -> "Yesterday"; else -> "${today - s.day} days ago" } +
-                                    " · ${s.reps} reps",
-                                size = 12,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Label(ex.stat, pixel(17.sp), Modifier.weight(1f), outline = Palette.Ink)
+                                Tag("LV ${save.statLevel(ex)}", ex.color)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            StatBar(Progression.statProgress(statXp), ex.color, Modifier.fillMaxWidth(), height = 12.dp)
+                            BodyText("${save.totalReps[ex] ?: 0} ${ex.label.lowercase()} · ${save.baseDamage(ex)} damage per rep", Modifier.padding(top = 2.dp), size = 12)
                         }
-                        if (s.title != "Training") Tag(if (s.won) "WON" else "LOST", if (s.won) Palette.Lime else Palette.Red)
-                        Label("  +${s.xp} XP", pixel(14.sp, Palette.Cyan))
                     }
                 }
             }
+
+            SectionTitle("Records")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Record("ic_trophy", "${save.battlesWon}", "Battles won", Modifier.weight(1f))
+                Record("ic_flame", "${save.bestCombo}x", "Best combo", Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Record("ic_flame", "${save.currentStreak(today)} / ${save.bestStreak}", "Streak / best", Modifier.weight(1f))
+                Record("ic_star", "${save.stageStars.values.sum()} / ${GameData.stages.size * 3}", "Stars", Modifier.weight(1f))
+            }
+
+            SectionTitle("Settings")
+            Panel(Modifier.fillMaxWidth(), padding = 4.dp) {
+                Toggle(if (save.voiceEnabled) "ic_sound" else "ic_sound_off", "Voice coach", "Calls out reps and warnings so you never have to look.", save.voiceEnabled, onVoice)
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).background(Palette.PanelLo))
+                Toggle("ic_camera", "Front camera", "Turn off to use the rear camera with a spotter.", save.frontCamera, onFrontCamera)
+            }
+
+            if (save.history.isNotEmpty()) {
+                SectionTitle("Recent sessions")
+                Panel(Modifier.fillMaxWidth(), padding = 4.dp) {
+                    save.history.take(8).forEachIndexed { i, s ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).background(Palette.PanelLo))
+                        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Sprite(s.art, Modifier.size(32.dp), frame = 0)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Label(s.title, pixel(15.sp), maxLines = 1, outline = Palette.Ink)
+                                BodyText(
+                                    when (today - s.day) { 0L -> "Today"; 1L -> "Yesterday"; else -> "${today - s.day} days ago" } +
+                                        " · ${s.reps} reps",
+                                    size = 12,
+                                )
+                            }
+                            if (s.title != "Training") Tag(if (s.won) "WON" else "LOST", if (s.won) Palette.Lime else Palette.Red)
+                            Label("  +${s.xp} XP", pixel(14.sp, Palette.Cyan), outline = Palette.Ink)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(2.dp))
         }
-        Spacer(Modifier.height(4.dp))
     }
 }
 
 @Composable
 private fun Record(icon: String, value: String, label: String, modifier: Modifier) {
-    Panel(modifier, padding = 12.dp) {
+    Panel(modifier, padding = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Sprite(icon, Modifier.size(24.dp))
+            Sprite(icon, Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
             Column {
-                Label(value, pixel(20.sp))
+                Label(value, pixel(20.sp), outline = Palette.Ink)
                 BodyText(label, size = 12)
             }
         }
@@ -135,18 +180,18 @@ private fun Record(icon: String, value: String, label: String, modifier: Modifie
 @Composable
 private fun Toggle(icon: String, title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!on) }.padding(12.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!on) }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Sprite(icon, Modifier.size(26.dp), tint = if (on) Palette.Lime else Palette.TextDim)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Label(title, pixel(16.sp))
+            Label(title, pixel(16.sp), outline = Palette.Ink)
             BodyText(text, size = 12)
         }
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.size(width = 52.dp, height = 28.dp).background(Palette.Ink).border(2.dp, if (on) Palette.Lime else Palette.Line).padding(4.dp)) {
-            Box(Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).size(20.dp).background(if (on) Palette.Lime else Palette.TextDim))
+        Box(Modifier.size(width = 54.dp, height = 30.dp).pixelBox(if (on) Palette.Lime else Palette.Inset, bevel = false).padding(5.dp)) {
+            Box(Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).size(20.dp).pixelBox(Palette.Text, px = 2.dp))
         }
     }
 }
@@ -154,24 +199,25 @@ private fun Toggle(icon: String, title: String, text: String, on: Boolean, onCha
 @Composable
 fun ShopScreen(save: GameSave, onBuy: (Relic) -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("RELIC SHOP", pixel(30.sp, Palette.Lime), Modifier.weight(1f))
+            Label("RELIC SHOP", pixel(28.sp, Palette.Title), Modifier.weight(1f), outline = Palette.Ink)
             Counter("ic_coin", "${save.gold}", color = Palette.Gold)
         }
-        BodyText("Relics are permanent. Earn gold by winning battles and finishing daily quests.")
+        BodyText("Relics are permanent power-ups. Outfits and weapons live in Hero → Customize.")
         GameData.relics.forEach { relic ->
             val owned = relic.id in save.relics
-            Panel(border = if (owned) Palette.Lime else Palette.Line, padding = 12.dp) {
+            Panel(Modifier.fillMaxWidth(), color = if (owned) Palette.PanelLo else Palette.Panel, padding = 10.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(60.dp).background(Palette.Ink).border(2.dp, Palette.Line), Alignment.Center) {
-                        Sprite(relic.art, Modifier.size(52.dp))
+                    Box(Modifier.size(60.dp).pixelBox(Palette.Inset, bevel = false), Alignment.Center) {
+                        Sprite(relic.art, Modifier.size(50.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Label(relic.name, pixel(17.sp))
+                        Label(relic.name, pixel(17.sp, Palette.Title), outline = Palette.Ink)
                         BodyText(relic.description, size = 13)
                     }
                     Spacer(Modifier.width(10.dp))
@@ -187,6 +233,6 @@ fun ShopScreen(save: GameSave, onBuy: (Relic) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
     }
 }

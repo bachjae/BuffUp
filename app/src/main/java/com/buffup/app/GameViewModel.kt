@@ -5,9 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buffup.app.data.SaveRepository
 import com.buffup.app.game.BattleResult
+import com.buffup.app.game.Cosmetic
 import com.buffup.app.game.GameSave
+import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Progression.buy
+import com.buffup.app.game.Progression.buyCosmetic
+import com.buffup.app.game.Progression.wear
 import com.buffup.app.game.Progression.claimQuest
 import com.buffup.app.game.Progression.rolledToDay
 import com.buffup.app.game.Quest
@@ -37,8 +41,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.store(next) }
     }
 
-    fun finishOnboarding(name: String) =
-        update { it.copy(heroName = name.trim().ifEmpty { "Hero" }, onboarded = true) }
+    fun finishOnboarding(name: String, look: HeroLook) =
+        update { it.copy(heroName = name.trim().ifEmpty { "Hero" }, look = look, onboarded = true) }
+
+    fun setLook(look: HeroLook) = update { it.copy(look = look) }
+
+    fun wear(item: Cosmetic) = update { it.wear(item) }
+
+    fun buyCosmetic(item: Cosmetic) = update { it.buyCosmetic(item) }
 
     fun claim(quest: Quest) = update { it.claimQuest(quest) }
 

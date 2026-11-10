@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -36,7 +35,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.Role
 import com.buffup.app.game.Exercise
+import com.buffup.app.game.GameData
+import com.buffup.app.game.HeroLook
+import com.buffup.app.ui.components.HeroSprite
+import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Label
 import com.buffup.app.ui.components.Panel
@@ -47,16 +53,19 @@ import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
 
 @Composable
-fun OnboardingScreen(onDone: (String) -> Unit) {
+fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var name by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableIntStateOf(0) }
+    // Each build starts with a different haircut; everything can be changed later.
+    val look = HeroLook(body = body, hair = body)
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(3) {
-                Box(Modifier.size(width = 28.dp, height = 6.dp).background(if (it <= step) Palette.Lime else Palette.PanelHi))
+                Box(Modifier.size(width = 32.dp, height = 10.dp).pixelBox(if (it <= step) Palette.Lime else Palette.PanelLo, px = 2.dp, bevel = false))
             }
         }
         Column(
@@ -66,11 +75,11 @@ fun OnboardingScreen(onDone: (String) -> Unit) {
         ) {
             when (step) {
                 0 -> {
-                    Sprite("hero", Modifier.size(176.dp), frameMs = 600)
+                    HeroSprite(look, Modifier.size(192.dp), bob = true)
+                    Spacer(Modifier.height(4.dp))
+                    Label("BUFFUP", pixel(56.sp, Palette.Gold), outline = Palette.Ink)
                     Spacer(Modifier.height(12.dp))
-                    Label("BUFFUP", pixel(52.sp, Palette.Lime))
-                    Spacer(Modifier.height(12.dp))
-                    Label("Your reps are your weapons.", pixel(22.sp), align = TextAlign.Center)
+                    Label("Your reps are your weapons.", pixel(22.sp), align = TextAlign.Center, outline = Palette.Ink)
                     Spacer(Modifier.height(8.dp))
                     BodyText(
                         "Fight monsters with real push-ups, squats, sit-ups and jumping jacks. " +
@@ -79,15 +88,16 @@ fun OnboardingScreen(onDone: (String) -> Unit) {
                     )
                 }
                 1 -> {
-                    Label("How to fight", pixel(30.sp))
+                    Label("How to fight", pixel(30.sp, Palette.Title), outline = Palette.Ink)
                     Spacer(Modifier.height(16.dp))
                     Step("1", "Prop up your phone", "Lean it against a wall or a water bottle, screen facing you.")
                     Step("2", "Step back", "Stand where the camera sees your whole body.")
                     Step("3", "Start moving", "Every rep hits the monster. Slow down and it hits back.")
+                    Step("4", "Pick the right move", "Each monster is weak to one exercise and shrugs off another.")
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Exercise.entries.forEach {
-                            Box(Modifier.size(64.dp).background(Palette.Panel).border(2.dp, it.color), Alignment.Center) {
+                            Box(Modifier.size(64.dp).pixelBox(Palette.Inset), Alignment.Center) {
                                 Sprite(it.art, Modifier.size(48.dp), frameMs = 550, tint = it.color)
                             }
                         }
@@ -99,10 +109,24 @@ fun OnboardingScreen(onDone: (String) -> Unit) {
                     )
                 }
                 else -> {
-                    Sprite("hero", Modifier.size(128.dp), frameMs = 600)
-                    Spacer(Modifier.height(12.dp))
-                    Label("Name your hero", pixel(30.sp))
-                    Spacer(Modifier.height(16.dp))
+                    Label("Create your hero", pixel(30.sp, Palette.Title), outline = Palette.Ink)
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        repeat(HeroLook.BODIES) { i ->
+                            Column(
+                                Modifier.clickable(role = Role.RadioButton) { body = i },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    Modifier.size(132.dp).pixelBox(Palette.Inset, border = if (body == i) Palette.Lime else Palette.Ink).padding(8.dp),
+                                ) { HeroSprite(HeroLook(body = i, hair = i), Modifier.fillMaxSize(), bob = body == i) }
+                                Label(GameData.bodyNames[i].uppercase(), pixel(14.sp, if (body == i) Palette.Lime else Palette.Text), Modifier.padding(top = 4.dp), outline = Palette.Ink)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    BodyText("Hair, outfits, headgear and weapons can be changed any time.", align = TextAlign.Center, size = 13)
+                    Spacer(Modifier.height(14.dp))
                     BasicTextField(
                         value = name,
                         onValueChange = { name = it.take(14) },
@@ -112,23 +136,23 @@ fun OnboardingScreen(onDone: (String) -> Unit) {
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done,
                         ),
-                        keyboardActions = KeyboardActions(onDone = { onDone(name) }),
-                        modifier = Modifier.fillMaxWidth().background(Palette.Ink).border(2.dp, Palette.Lime).padding(16.dp),
+                        keyboardActions = KeyboardActions(onDone = { onDone(name, look) }),
+                        modifier = Modifier.fillMaxWidth().pixelBox(Palette.Inset, bevel = false).padding(16.dp),
                         decorationBox = { field ->
                             Box(contentAlignment = Alignment.Center) {
-                                if (name.isEmpty()) Label("Hero", pixel(26.sp, Palette.Line))
+                                if (name.isEmpty()) Label("Hero name", pixel(26.sp, Palette.PanelHi))
                                 field()
                             }
                         },
                     )
                     Spacer(Modifier.height(8.dp))
-                    BodyText("You can leave this blank.", size = 13)
+                    BodyText("You can leave the name blank.", size = 13)
                 }
             }
         }
         PixelButton(
             text = when (step) { 0 -> "LET'S GO"; 1 -> "GOT IT"; else -> "START ADVENTURE" },
-            onClick = { if (step < 2) step++ else onDone(name) },
+            onClick = { if (step < 2) step++ else onDone(name, look) },
             modifier = Modifier.fillMaxWidth(),
             height = 60.dp, fontSize = 22,
         )
@@ -137,12 +161,12 @@ fun OnboardingScreen(onDone: (String) -> Unit) {
 
 @Composable
 private fun Step(number: String, title: String, text: String) {
-    Panel(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+    Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp), padding = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(Palette.Lime), Alignment.Center) { Label(number, pixel(22.sp, Palette.Ink)) }
+            Box(Modifier.size(36.dp).pixelBox(Palette.Purple, px = 2.dp), Alignment.Center) { Label(number, pixel(20.sp), outline = Palette.Ink) }
             Spacer(Modifier.width(12.dp))
             Column {
-                Label(title, pixel(18.sp))
+                Label(title, pixel(18.sp), outline = Palette.Ink)
                 BodyText(text)
             }
         }

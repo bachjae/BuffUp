@@ -7,8 +7,17 @@ import com.buffup.app.game.BattleState
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
+import com.buffup.app.game.HeroLook
+import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
+import com.buffup.app.game.Progression.baseDamage
 import com.buffup.app.game.Progression.buy
+import com.buffup.app.game.Progression.buyCosmetic
+import com.buffup.app.game.Progression.comboWindowMs
+import com.buffup.app.game.Progression.dailyBossDone
+import com.buffup.app.game.Progression.owns
+import com.buffup.app.game.Progression.wear
+import com.buffup.app.game.Progression.wearing
 import com.buffup.app.game.Progression.canClaim
 import com.buffup.app.game.Progression.claimQuest
 import com.buffup.app.game.Progression.currentStreak
@@ -18,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class GameRulesTest {
     private fun fight(stageId: Int = 1, save: GameSave = GameSave()) =
@@ -40,16 +50,78 @@ class GameRulesTest {
         assertEquals(0, s.rep(Exercise.SQUAT, false).totalReps) // reps before GO do not count
     }
 
-    @Test fun weaknessComboAndPerfectStack() {
-        var s = fight()
+    @Test fun typeComboAndPerfectStack() {
+        var s = fight() // Couch Slime is Heavy: weak to squats, resists jumping jacks
         s = s.rep(Exercise.PUSHUP, false)
         assertEquals(10, s.lastHit!!.damage)
-        s = s.rep(Exercise.SQUAT, false) // weakness x1.5, combo 2 x1.05
+        s = s.rep(Exercise.SQUAT, false) // super effective x1.5, combo 2 x1.05
         assertEquals(16, s.lastHit!!.damage)
         assertTrue(s.lastHit!!.weak)
         s = s.rep(Exercise.PUSHUP, true) // perfect x1.5, combo 3 x1.10
         assertEquals(17, s.lastHit!!.damage)
-        assertEquals(3, s.combo)
+        s = s.rep(Exercise.JACK, false) // resisted x0.5, combo 4 x1.15
+        assertEquals(6, s.lastHit!!.damage)
+        assertTrue(s.lastHit!!.resisted)
+        assertEquals(4, s.combo)
+    }
+
+    @Test fun everyExerciseIsOneTypesWeaknessAndAnothersResistance() {
+        assertEquals(Exercise.entries.toSet(), MonsterType.entries.map { it.weak }.toSet())
+        assertEquals(Exercise.entries.toSet(), MonsterType.entries.map { it.resist }.toSet())
+        MonsterType.entries.forEach { assertEquals(it, it.partner.partner) }
+    }
+
+    @Test fun powerStrikeChargesThenHitsTripleAndStaggers() {
+        var s = fight(10) // 550 HP, so it survives
+        repeat(BattleConfig.POWER_MAX) { s = s.rep(Exercise.JACK, false) }
+        assertTrue(s.powerReady)
+        s = s.tick(3000, true)
+        val before = s.combo
+        s = s.rep(Exercise.JACK, false)
+        assertTrue(s.lastHit!!.power)
+        assertEquals((10 * Progression.comboMultiplier(before + 1) * 3).roundToInt(), s.lastHit!!.damage)
+        assertEquals(0f, s.charge, 0f)
+        assertEquals(0, s.power)
+        assertEquals(1, s.toResult().powerStrikes)
+    }
+
+    @Test fun perfectRepsChargePowerTwiceAsFast() {
+        var s = fight(10)
+        repeat(BattleConfig.POWER_MAX / 2) { s = s.rep(Exercise.JACK, true) }
+        assertTrue(s.powerReady)
+    }
+
+    @Test fun shapeShiftersSwapToTheirPartnerType() {
+        var s = fight(5) // Sofa Golem: Heavy <-> Flyer
+        assertEquals(MonsterType.HEAVY, s.type)
+        assertEquals(20, s.shiftInSeconds)
+        s = s.rep(Exercise.SQUAT, false).tick(BattleConfig.SHIFT_EVERY_MS / 2, false)
+        assertEquals("no shifting while out of frame", MonsterType.HEAVY, s.type)
+        repeat(4) { s = s.tick(5000, true).rep(Exercise.SQUAT, false) }
+        assertEquals(MonsterType.FLYING, s.type)
+        assertEquals(1, s.shifts)
+        assertEquals(1.5f, s.multiplier(Exercise.JACK), 0f)
+        assertEquals(null, fight(1).shiftInSeconds)
+    }
+
+    @Test fun regeneratorsHealOnlyWhenYouStop() {
+        var s = fight(7).rep(Exercise.SQUAT, false) // Jelly Legs regenerates
+        val hurt = s.monsterHp
+        s = s.tick(BattleConfig.REGEN_AFTER_MS, true)
+        assertEquals(hurt, s.monsterHp)
+        repeat(20) { s = s.tick(100, true) } // two idle seconds: 3% of 240
+        assertEquals(hurt + 7, s.monsterHp)
+        repeat(600) { s = s.tick(100, false) }
+        assertEquals("no healing while out of frame", hurt + 7, s.monsterHp)
+        assertTrue(s.copy(heroHp = 9999).tick(60_000, true).monsterHp <= s.config.monster.maxHp)
+    }
+
+    @Test fun enragedMonstersChargeFaster() {
+        val calm = fight(11) // Frost Slacker enrages
+        val angry = calm.copy(monsterHp = calm.config.monster.maxHp / 5)
+        assertFalse(calm.enraged)
+        assertTrue(angry.enraged)
+        assertEquals(calm.tick(1000, true).charge * BattleConfig.ENRAGE_SPEED, angry.tick(1000, true).charge, 0.0001f)
     }
 
     @Test fun comboDropsAfterWindow() {
@@ -111,7 +183,7 @@ class GameRulesTest {
     }
 
     private fun win(stageId: Int, hp: Float = 1f, reps: Int = 10) =
-        BattleResult(stageId, true, mapOf(Exercise.SQUAT to reps), 2, 6, hp, 30_000)
+        BattleResult(GameData.stage(stageId), true, mapOf(Exercise.SQUAT to reps), 2, 6, hp, 30_000)
 
     @Test fun winningUnlocksNextStageAndPaysDoubleFirstTime() {
         val (s1, r1) = Progression.applyResult(GameSave(), win(1), 100)
@@ -128,7 +200,7 @@ class GameRulesTest {
     }
 
     @Test fun defeatStillEarnsRepXpButNoGold() {
-        val lost = BattleResult(1, false, mapOf(Exercise.PUSHUP to 4), 0, 3, 0f, 20_000)
+        val lost = BattleResult(GameData.stage(1), false, mapOf(Exercise.PUSHUP to 4), 0, 3, 0f, 20_000)
         val (s, r) = Progression.applyResult(GameSave(), lost, 100)
         assertEquals(20, r.xpGained)
         assertEquals(0, r.goldGained)
@@ -154,7 +226,7 @@ class GameRulesTest {
         val quests = Progression.dailyQuests(100, 1)
         val repQuest = quests.first { it.id == Progression.QUEST_REPS }
         val wins = quests.first { it.id == Progression.QUEST_WINS }
-        val r = BattleResult(1, true, mapOf(repQuest.exercise!! to repQuest.target), 0, 2, 1f, 1000)
+        val r = BattleResult(GameData.stage(1), true, mapOf(repQuest.exercise!! to repQuest.target), 0, 2, 1f, 1000)
         var s = Progression.applyResult(GameSave(), r, 100).first
         assertTrue(s.canClaim(repQuest))
         assertFalse(s.canClaim(wins))
@@ -173,5 +245,43 @@ class GameRulesTest {
         val s = GameSave(gold = 250).buy(charm).buy(charm)
         assertEquals(50, s.gold)
         assertEquals(140, s.maxHp())
+    }
+
+    @Test fun dailyBossPaysOncePerDayAndLeavesTheMapAlone() {
+        val boss = GameData.dailyBoss(100, 3)
+        assertEquals(boss, GameData.dailyBoss(100, 3))
+        assertTrue(boss.isDaily)
+        val r = BattleResult(boss, true, mapOf(Exercise.SQUAT to 10), 0, 5, 1f, 30_000)
+        val (s1, r1) = Progression.applyResult(GameSave(), r, 100)
+        assertEquals(boss.goldReward, r1.goldGained)
+        assertTrue(s1.dailyBossDone(100))
+        assertTrue(s1.stageStars.isEmpty())
+        assertEquals(0, Progression.applyResult(s1, r, 100).second.goldGained)
+        assertFalse(s1.dailyBossDone(101))
+    }
+
+    @Test fun cosmeticsUnlockByGoldLevelAndBoss() {
+        fun item(id: String) = GameData.cosmetics.first { it.id == id }
+        val fresh = GameSave(gold = 100)
+        assertTrue(fresh.owns(item("o_tank")))
+        assertFalse(fresh.owns(item("a_cap")))
+        val capped = fresh.buyCosmetic(item("a_cap"))
+        assertEquals(40, capped.gold)
+        assertEquals(item("a_cap").index, capped.look.accessory) // bought items are put on
+        assertEquals(capped, capped.buyCosmetic(item("o_track"))) // too expensive
+        assertEquals(fresh, fresh.wear(item("o_armor"))) // locked items cannot be worn
+
+        val (afterBoss, summary) = Progression.applyResult(fresh, win(5), 100)
+        assertTrue(item("o_armor") in summary.newItems)
+        assertTrue(item("a_helm") in summary.newItems)
+        assertTrue(afterBoss.wear(item("o_armor")).wearing(item("o_armor")))
+    }
+
+    @Test fun weaponsGiveTheirPerk() {
+        val plain = GameSave()
+        val gloves = plain.copy(look = HeroLook(weapon = 1))
+        assertEquals(11, gloves.baseDamage(Exercise.PUSHUP))
+        assertEquals(10, gloves.baseDamage(Exercise.SQUAT))
+        assertEquals(plain.comboWindowMs() + 500, plain.copy(look = HeroLook(weapon = GameData.WEAPON_SWORD)).comboWindowMs())
     }
 }

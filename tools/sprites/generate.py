@@ -12,6 +12,7 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(__file__))
+from hero_parts import atlas  # noqa: E402
 from zzsprite import OUTLINE, Rng, sprite  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..", "app", "src", "main", "res")
@@ -97,47 +98,6 @@ def grid(rows, palette):
     return to_image([[pal[ch] for ch in row] for row in rows])
 
 
-HERO_PAL = {"s": "#F2B98A", "d": "#D08A58", "h": "#4A2E18", "b": "#FF4D6D",
-            "t": "#C6FF3D", "T": "#86C21A", "p": "#3D4A9F", "k": "#262338"}
-
-HERO_IDLE = [
-    "................",
-    ".....oooooo.....",
-    "....ohhhhhho....",
-    "...obbbbbbbboo..",
-    "...ossssssssobo.",
-    "...oswossowso.o.",
-    "...ossssssdso...",
-    "..ooossddsoooo..",
-    ".osssotttttosso.",
-    ".osdsottttTosdo.",
-    ".ossdottttTosso.",
-    "..ooootttTTooo..",
-    ".....oppppo.....",
-    ".....opoopo.....",
-    "....okko.okko...",
-    "....ooo..ooo....",
-]
-
-HERO_FLEX = [
-    "................",
-    ".....oooooo.....",
-    ".oo.ohhhhhho.oo.",
-    "osso bbbbbbbossо".replace(" ", "o").replace("о", "o"),
-    "ossoossssssoosso",
-    "osdooswoswsoodso",
-    ".ossossssdsosso.",
-    "..ossossdsosso..",
-    "...oootttttoo...",
-    ".....ottttTo....",
-    ".....ottttTo....",
-    ".....otttTTo....",
-    ".....oppppo.....",
-    ".....opoopo.....",
-    "....okko.okko...",
-    "....ooo..ooo....",
-]
-
 GOLD = {"Y": "#FFE066", "y": "#F5A623", "d": "#B8731A"}
 ICONS = {
     "ic_coin": (GOLD, [
@@ -175,6 +135,34 @@ ICONS = {
     "ic_target": ({"r": "#FF3B5C"}, [
         "...oooooo...", "..orrrrrro..", ".orrwwwwrro.", "orrwwwwwwrro", "orwwwrrwwwro", "orwwrrrrwwro",
         "orwwrrrrwwro", "orwwwrrwwwro", "orrwwwwwwrro", ".orrwwwwrro.", "..orrrrrro..", "...oooooo...",
+    ]),
+    "ty_flying": ({"C": "#8FE9FF", "c": "#3FB4E0"}, [
+        "............", "......ooooo.", "....ooCCCCCo", "..ooCCCCCCco", ".oCCCCCCccco", "oCCCCCcccoo.",
+        "oCCCccoooo..", ".oCcco......", "..ooo.......", "............", "............", "............",
+    ]),
+    "ty_heavy": ({"G": "#B9B2A6", "g": "#7F786E"}, [
+        "............", "....oooo....", "...oGGGGo...", "...oGooGo...", "..ooGooGoo..", ".oGGGGGGGGo.",
+        ".oGGGGGGGgo.", "oGGGGGGGGggo", "oGGGGGGGgggo", "oGGGGGGggggo", "oooooooooooo", "............",
+    ]),
+    "ty_armored": ({"S": "#C9D4E6", "s": "#8794AB"}, [
+        ".oooooooooo.", "oSSSSSssssso", "oSSSSSssssso", "oSSwSSssssso", "oSSSSSssssso", "oSSSSSssssso",
+        ".oSSSSsssso.", ".oSSSSsssso.", "..oSSSssso..", "...oSSsso...", "....oSso....", ".....oo.....",
+    ]),
+    "ty_slippery": ({"G": "#8EF06A", "g": "#4FB83A"}, [
+        ".....oo.....", "....oGGo....", "....oGGo....", "...oGGGGo...", "...oGGGgo...", "..oGGGGGgo..",
+        "..oGwGGGgo..", ".oGGwGGGGgo.", ".oGGGGGGGgo.", ".oGGGGGGggo.", "..oGGGGggo..", "...oooooo...",
+    ]),
+    "ic_chest": ({"B": "#C98A3A", "b": "#8F5A22", "Y": "#FFE066", "y": "#F5A623"}, [
+        "............", ".oooooooooo.", "oBBBBBBBBBBo", "oBbbbbbbbbBo", "oBbbbYYbbbBo", "ooooYYYYoooo",
+        "oBBByYYyBBBo", "oBbbbyybbbBo", "oBbbbbbbbbBo", "oBBBBBBBBBBo", ".oooooooooo.", "............",
+    ]),
+    "ic_up": ({"G": "#7BE07F", "g": "#2E8B43"}, [
+        "............", ".....oo.....", "....oGGo....", "...oGGGGo...", "..oGGGGGGo..", ".oGGGGGGGGo.",
+        ".ooooGGoooo.", "....oGgo....", "....oGgo....", "....oGgo....", "....oooo....", "............",
+    ]),
+    "ic_down": ({"R": "#FF6F84", "r": "#B81E3F"}, [
+        "............", "....oooo....", "....oRro....", "....oRro....", "....oRro....", ".ooooRRoooo.",
+        ".oRRRRRRRRo.", "..oRRRRRRo..", "...oRRRRo...", "....oRRo....", ".....oo.....", "............",
     ]),
     # Single-colour glyphs: drawn white and tinted in the app.
     "ic_lock": ({}, [
@@ -237,7 +225,6 @@ def icons():
         save(name, grid(rows, pal))
     # An empty star is the gold one with its fill swapped for slate.
     save("ic_star_off", grid(ICONS["ic_star"][1], {"Y": "#3A3560", "y": "#2E2A4F", "d": "#2E2A4F"}))
-    save("hero", strip([grid(HERO_IDLE, HERO_PAL), grid(HERO_FLEX, HERO_PAL)]))
 
 
 # ---- Exercise pictograms: two-frame stick figures ---------------------------------------------
@@ -274,41 +261,154 @@ def pictograms():
     save("ex_jack", strip([closed, star]))
 
 
-# ---- Zone banners ----------------------------------------------------------------------------
+# ---- Zone scenes -----------------------------------------------------------------------------
+# Backdrops the hero and monster stand in. The ground starts at GROUND and characters are
+# placed on the path, so every scene shares the same horizon.
 
-def banner(name, seed, sky, far, near, dots):
-    w, h = 72, 24
-    rng = Rng(seed)
-    img = Image.new("RGBA", (w, h), rgb(sky[0]))
-    px = img.load()
-    for y in range(h):
-        c = rgb(sky[min(len(sky) - 1, y * len(sky) // h)])
-        for x in range(w):
-            px[x, y] = c
-    for _ in range(18):
-        px[int(rng.next(w)), int(rng.next(h * .55))] = rgb(dots)
-    for color, base, amp, freq, phase in ((far, 13, 5, .23, rng.next(6)), (near, 18, 3, .41, rng.next(6))):
-        for x in range(w):
-            top = int(base - amp * math.sin(x * freq + phase) - 2 * math.sin(x * freq * 2.7 + phase))
-            for y in range(max(0, top), h):
-                px[x, y] = rgb(color)
-    save(name, img)
+SCENE_W, SCENE_H, GROUND = 144, 96, 62
 
 
-def banners():
-    banner("zone_meadow", 11, ["#2B6CB0", "#3B82C4", "#63A4D8"], "#2F8F4E", "#1F6B3A", "#FFFFFF")
-    banner("zone_cavern", 22, ["#120C24", "#1B1236", "#27194A"], "#3A2A66", "#22183F", "#8B5CFF")
-    banner("zone_mountain", 33, ["#3B0F2B", "#7A1E2E", "#D9542B"], "#4A2233", "#2A1322", "#FFE14A")
+class Canvas:
+    def __init__(self, seed):
+        self.img = Image.new("RGBA", (SCENE_W, SCENE_H), (0, 0, 0, 255))
+        self.px = self.img.load()
+        self.rng = Rng(seed)
+
+    def put(self, x, y, color):
+        if 0 <= x < SCENE_W and 0 <= y < SCENE_H:
+            self.px[int(x), int(y)] = rgb(color)
+
+    def rect(self, x0, y0, x1, y1, color):
+        for y in range(int(y0), int(y1) + 1):
+            for x in range(int(x0), int(x1) + 1):
+                self.put(x, y, color)
+
+    def sky(self, bands, bottom=GROUND):
+        for y in range(bottom + 1):
+            i = min(len(bands) - 1, y * len(bands) // (bottom + 1))
+            # Dither the row just above each band change so the steps read as a gradient.
+            nxt = min(len(bands) - 1, (y + 2) * len(bands) // (bottom + 1))
+            for x in range(SCENE_W):
+                self.put(x, y, bands[nxt] if nxt != i and (x + y) % 2 == 0 else bands[i])
+
+    def ridge(self, base, amp, freq, color, cap=None, jag=0.0, bottom=GROUND):
+        phase = self.rng.next(6.28)
+        for x in range(SCENE_W):
+            top = base - amp * (0.6 * math.sin(x * freq + phase) + 0.4 * math.sin(x * freq * 2.3 + phase * 2))
+            top -= jag * abs(((x * freq * 3 + phase) % 2) - 1) * amp
+            top = int(top)
+            for y in range(top, bottom + 1):
+                self.put(x, y, cap if cap and y < top + 3 and top < base - amp * 0.35 else color)
+
+    def cloud(self, cx, cy, w, color, shade):
+        for dx in range(-w, w + 1):
+            h = int(3 * math.cos(dx / w * 1.4) + 1.5 + (dx % 3 == 0))
+            for dy in range(-h, 2):
+                self.put(cx + dx, cy + dy, shade if dy >= 0 else color)
+
+    def pine(self, x, base, h, color, shade):
+        for i in range(h):
+            half = 1 + (i % 4) + i // 5
+            for dx in range(-half, half + 1):
+                self.put(x + dx, base - h + i, shade if dx > 0 else color)
+        self.rect(x, base, x, base + 1, "#4A2E18")
+
+    def ground(self, top, edge, body, deep, path, path_edge):
+        self.rect(0, GROUND, SCENE_W, SCENE_H, body)
+        self.rect(0, GROUND, SCENE_W, GROUND + 1, top)
+        for x in range(SCENE_W):
+            if self.rng.next() < .35:
+                self.put(x, GROUND - 1, top)
+            if self.rng.next() < .2:
+                self.put(x, GROUND + 2, edge)
+        self.rect(0, GROUND + 12, SCENE_W, GROUND + 21, path)
+        self.rect(0, GROUND + 12, SCENE_W, GROUND + 12, path_edge)
+        self.rect(0, GROUND + 22, SCENE_W, GROUND + 22, path_edge)
+        self.rect(0, GROUND + 27, SCENE_W, SCENE_H, deep)
+        for _ in range(60):
+            self.put(self.rng.next(SCENE_W), GROUND + 13 + self.rng.next(8), path_edge)
+
+    def scatter(self, n, colors, y0, y1):
+        for _ in range(n):
+            self.put(self.rng.next(SCENE_W), y0 + self.rng.next(y1 - y0), colors[int(self.rng.next(len(colors)))])
+
+
+def scenes():
+    c = Canvas(7)  # Sluggard Meadow: bright day
+    c.sky(["#4FA8F0", "#63B6F5", "#7CC6F8", "#9AD6FA", "#BDE6FB"])
+    c.cloud(24, 14, 11, "#FFFFFF", "#D6ECFB"); c.cloud(92, 24, 8, "#FFFFFF", "#D6ECFB"); c.cloud(128, 10, 7, "#FFFFFF", "#D6ECFB")
+    c.ridge(40, 16, .055, "#7C8CC8", cap="#EEF4FF", jag=.5)
+    c.ridge(50, 9, .09, "#5E78B0")
+    for x in range(-2, SCENE_W + 6, 7):
+        c.pine(x + int(c.rng.next(3)), GROUND - 1, 12 + int(c.rng.next(8)), "#2F7D54", "#215E3F")
+    c.ground("#8EE07A", "#4FA85A", "#5DBB63", "#3F8F4E", "#D9AE7A", "#B48A58")
+    c.scatter(26, ["#FFE14A", "#FF8FB0", "#FFFFFF"], GROUND + 3, GROUND + 11)
+    c.scatter(30, ["#4FA85A", "#8EE07A"], GROUND + 23, SCENE_H)
+    save("zone_meadow", c.img)
+
+    c = Canvas(19)  # Cramp Caverns: glowing dark
+    c.sky(["#120C24", "#181030", "#1E143C", "#261A4A", "#2E2058"])
+    c.ridge(44, 12, .07, "#241A44", jag=.8)
+    for x in range(0, SCENE_W, 9):   # stalactites
+        h = 6 + int(c.rng.next(16))
+        for i in range(h):
+            half = max(0, (h - i) // 4)
+            c.rect(x - half, i, x + half, i, "#0E091C")
+    for _ in range(9):               # crystals
+        x, h = int(c.rng.next(SCENE_W)), 4 + int(c.rng.next(7))
+        col, lit = (("#5CE1FF", "#C8F6FF") if c.rng.next() < .5 else ("#B07CFF", "#E4D2FF"))
+        for i in range(h):
+            c.rect(x - (i > h // 3), GROUND - i, x + (i > h // 3), GROUND - i, col)
+        c.rect(x, GROUND - h, x, GROUND - 2, lit)
+    c.ground("#6A58A0", "#3A2E66", "#473A78", "#2C2250", "#5A4C8C", "#3E3268")
+    c.scatter(18, ["#5CE1FF", "#B07CFF"], GROUND + 3, GROUND + 11)
+    c.scatter(24, ["#3A2E66", "#6A58A0"], GROUND + 23, SCENE_H)
+    c.scatter(22, ["#8B5CFF", "#5CE1FF"], 6, 44)
+    save("zone_cavern", c.img)
+
+    c = Canvas(31)  # Mount Burnout: volcanic dusk
+    c.sky(["#2A0C2E", "#5A1436", "#96243A", "#D4502E", "#F2913D", "#FFC864"])
+    c.cloud(30, 16, 10, "#6A2A48", "#4A1A38"); c.cloud(110, 22, 9, "#6A2A48", "#4A1A38")
+    for x in range(SCENE_W):         # volcano cone with a glowing crater
+        d = abs(x - 78)
+        top = 18 + int(d * 0.85) if d > 7 else 24 - d // 3
+        for y in range(top, GROUND + 1):
+            c.put(x, y, "#3A1830" if (x + y) % 9 else "#4A2038")
+        if d <= 7:
+            c.rect(x, top - 1, x, top, "#FFB03D" if d < 5 else "#FF5A2E")
+    for y in range(24, GROUND):      # lava stream
+        c.rect(77 + int(2 * math.sin(y * .35)), y, 79 + int(2 * math.sin(y * .35)), y, "#FF7A2E" if y % 3 else "#FFD23D")
+    c.ridge(54, 8, .11, "#2A1226", jag=.9)
+    c.ground("#8A4050", "#4A2030", "#5E2A3C", "#3A1626", "#7A4A46", "#4E2A2E")
+    c.scatter(26, ["#FF7A2E", "#FFD23D"], GROUND + 3, GROUND + 11)
+    c.scatter(24, ["#4A2030", "#8A4050"], GROUND + 23, SCENE_H)
+    c.scatter(26, ["#FFD23D", "#FF7A2E"], 4, 50)
+    save("zone_mountain", c.img)
 
 
 # ---- App icon --------------------------------------------------------------------------------
 
+def default_hero():
+    """The starting hero with its outline, as the app draws it."""
+    from hero_parts import accessory, body, hair, outfit
+    img = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
+    for tile in (body(0, 0), outfit(0, 0), hair(0, 0), accessory(1)):
+        img.alpha_composite(tile.img)
+    src = img.copy().load()
+    for y in range(24):
+        for x in range(24):
+            near = ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))
+            if src[x, y][3] == 0 and any(0 <= i < 24 and 0 <= j < 24 and src[i, j][3] for i, j in near):
+                img.putpixel((x, y), OUTLINE)
+    return img
+
+
 def app_icon():
-    hero = grid(HERO_FLEX, HERO_PAL)
+    hero = default_hero()
     size = 432  # 108dp at xxxhdpi
-    scale = 14
+    scale = 11
     fg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    big = hero.resize((16 * scale, 16 * scale), Image.NEAREST)
+    big = hero.resize((hero.width * scale, hero.height * scale), Image.NEAREST)
     fg.alpha_composite(big, ((size - big.width) // 2, (size - big.height) // 2))
     save("ic_launcher_foreground", fg)
 
@@ -327,6 +427,7 @@ if __name__ == "__main__":
     monsters()
     icons()
     pictograms()
-    banners()
+    scenes()
+    save("hero_parts", atlas())
     app_icon()
     print(f"wrote {len(os.listdir(OUT))} images to {os.path.relpath(OUT)}")

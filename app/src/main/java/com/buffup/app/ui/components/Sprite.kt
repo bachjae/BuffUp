@@ -22,7 +22,6 @@ import kotlin.math.min
 
 /** Game code refers to art by name so it stays free of Android resources. */
 private val ART = mapOf(
-    "hero" to R.drawable.hero,
     "m_slime" to R.drawable.m_slime, "m_bat" to R.drawable.m_bat, "m_shroom" to R.drawable.m_shroom,
     "m_crab" to R.drawable.m_crab, "m_golem" to R.drawable.m_golem, "m_spider" to R.drawable.m_spider,
     "m_jelly" to R.drawable.m_jelly, "m_ghost" to R.drawable.m_ghost, "m_goblin" to R.drawable.m_goblin,
@@ -44,6 +43,9 @@ private val ART = mapOf(
     "ic_sound" to R.drawable.ic_sound, "ic_sound_off" to R.drawable.ic_sound_off, "ic_back" to R.drawable.ic_back,
     "ic_close" to R.drawable.ic_close, "ic_home" to R.drawable.ic_home, "ic_map" to R.drawable.ic_map,
     "ic_hero" to R.drawable.ic_hero, "ic_shop" to R.drawable.ic_shop,
+    "ty_flying" to R.drawable.ty_flying, "ty_heavy" to R.drawable.ty_heavy,
+    "ty_armored" to R.drawable.ty_armored, "ty_slippery" to R.drawable.ty_slippery,
+    "ic_chest" to R.drawable.ic_chest, "ic_up" to R.drawable.ic_up, "ic_down" to R.drawable.ic_down,
 )
 
 fun artRes(art: String): Int = ART[art] ?: R.drawable.m_dummy

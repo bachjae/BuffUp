@@ -22,6 +22,7 @@ import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.Progression.isUnlocked
 import com.buffup.app.game.RewardSummary
+import com.buffup.app.game.Stage
 import com.buffup.app.ui.screens.BattleScreen
 import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
 
 /** What is covering the tabs: a fight in progress, or its results. */
 private sealed interface Overlay {
-    data class Battle(val stageId: Int?, val exercise: Exercise, val attempt: Int = 0) : Overlay
+    data class Battle(val stage: Stage?, val exercise: Exercise, val attempt: Int = 0) : Overlay
     data class Result(val summary: RewardSummary, val exercise: Exercise) : Overlay
 }
 
@@ -67,15 +68,18 @@ private fun App(vm: GameViewModel) {
                 today = vm.today(),
                 tab = tab,
                 onTab = { tab = it },
-                onFight = { stageId, exercise -> overlay = Overlay.Battle(stageId, exercise) },
+                onFight = { stage, exercise -> overlay = Overlay.Battle(stage, exercise) },
                 onClaim = vm::claim,
                 onBuy = vm::buy,
                 onVoice = vm::setVoice,
                 onFrontCamera = vm::setFrontCamera,
+                onLook = vm::setLook,
+                onWear = vm::wear,
+                onBuyCosmetic = vm::buyCosmetic,
             )
             is Overlay.Battle -> BattleScreen(
                 save = current,
-                stage = o.stageId?.let(GameData::stage),
+                stage = o.stage,
                 startExercise = o.exercise,
                 sessionKey = o.attempt,
                 onFrontCamera = vm::setFrontCamera,
@@ -85,15 +89,16 @@ private fun App(vm: GameViewModel) {
                 },
             )
             is Overlay.Result -> {
-                val stageId = o.summary.result.stageId
-                val nextId = stageId?.plus(1)?.takeIf { o.summary.result.won && it <= GameData.stages.size && current.isUnlocked(it) }
+                val stage = o.summary.result.stage
+                val next = stage?.takeIf { o.summary.result.won && !it.isDaily && it.id < GameData.stages.size }
+                    ?.let { GameData.stage(it.id + 1) }?.takeIf { current.isUnlocked(it.id) }
                 BackHandler { overlay = null }
                 ResultScreen(
                     summary = o.summary,
                     save = current,
-                    nextStage = nextId?.let(GameData::stage),
-                    onNext = { overlay = Overlay.Battle(nextId, o.exercise, o.hashCode()) },
-                    onRetry = { overlay = Overlay.Battle(stageId, o.exercise, o.hashCode()) },
+                    nextStage = next,
+                    onNext = { overlay = Overlay.Battle(next, next?.monster?.weakness ?: o.exercise, o.hashCode()) },
+                    onRetry = { overlay = Overlay.Battle(stage, o.exercise, o.hashCode()) },
                     onHome = { overlay = null },
                 )
             }

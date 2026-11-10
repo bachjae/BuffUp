@@ -53,14 +53,16 @@ object Progression {
     /** Damage of one plain rep, before combo, weakness and perfect bonuses. */
     fun GameSave.baseDamage(ex: Exercise): Int {
         val raw = 10 + 2 * (statLevel(ex) - 1)
-        val mult = if (GameData.exerciseRelic(ex) in relics) 1.25f else 1f
+        var mult = if (GameData.exerciseRelic(ex) in relics) 1.25f else 1f
+        if (GameData.weaponExercise(look.weapon) == ex) mult += 0.1f
         return (raw * mult).roundToInt()
     }
 
     fun GameSave.perfectMultiplier(): Float = if (GameData.RELIC_LENS in relics) 2f else 1.5f
 
     fun GameSave.comboWindowMs(): Long =
-        BASE_COMBO_WINDOW_MS + if (GameData.RELIC_HOURGLASS in relics) 1500 else 0
+        BASE_COMBO_WINDOW_MS + (if (GameData.RELIC_HOURGLASS in relics) 1500 else 0) +
+            (if (look.weapon == GameData.WEAPON_SWORD) 500 else 0)
 
     fun comboMultiplier(combo: Int): Float = 1f + 0.05f * (combo - 1).coerceIn(0, 10)
 
@@ -116,14 +118,54 @@ object Progression {
         if (relic.id in relics || gold < relic.price) this
         else copy(gold = gold - relic.price, relics = relics + relic.id)
 
+    // ---- Wardrobe ------------------------------------------------------------------------
+
+    fun GameSave.owns(c: Cosmetic): Boolean = when (val u = c.unlock) {
+        Unlock.Free -> true
+        is Unlock.Gold -> c.id in ownedCosmetics
+        is Unlock.Boss -> (stageStars[u.stageId] ?: 0) > 0
+        is Unlock.Level -> level() >= u.level
+    }
+
+    fun unlockText(c: Cosmetic): String = when (val u = c.unlock) {
+        Unlock.Free -> "Free"
+        is Unlock.Gold -> "${u.price} gold"
+        is Unlock.Boss -> "Beat ${GameData.stage(u.stageId).monster.name}"
+        is Unlock.Level -> "Reach level ${u.level}"
+    }
+
+    fun GameSave.buyCosmetic(c: Cosmetic): GameSave {
+        val price = (c.unlock as? Unlock.Gold)?.price ?: return this
+        return if (owns(c) || gold < price) this
+        else copy(gold = gold - price, ownedCosmetics = ownedCosmetics + c.id).wear(c)
+    }
+
+    fun GameSave.wear(c: Cosmetic): GameSave = if (!owns(c)) this else copy(
+        look = when (c.slot) {
+            Slot.OUTFIT -> look.copy(outfit = c.index)
+            Slot.ACCESSORY -> look.copy(accessory = c.index)
+            Slot.WEAPON -> look.copy(weapon = c.index)
+        }
+    )
+
+    fun GameSave.wearing(c: Cosmetic): Boolean = when (c.slot) {
+        Slot.OUTFIT -> look.outfit == c.index
+        Slot.ACCESSORY -> look.accessory == c.index
+        Slot.WEAPON -> look.weapon == c.index
+    }
+
+    fun GameSave.dailyBossDone(today: Long): Boolean = dailyBossDay == today
+
     // ---- Battle results -----------------------------------------------------------------
 
     fun applyResult(save0: GameSave, result: BattleResult, today: Long): Pair<GameSave, RewardSummary> {
         val save = save0.rolledToDay(today)
         val totalReps = result.reps.values.sum()
-        val stage = result.stageId?.let { GameData.stage(it) }
+        val stage = result.stage
         val wonStage = stage != null && result.won
-        val firstClear = wonStage && (save.stageStars[stage!!.id] ?: 0) == 0
+        val daily = stage?.isDaily == true
+        // The daily boss pays once per day and never counts as a map stage.
+        val firstClear = wonStage && if (daily) !save.dailyBossDone(today) else (save.stageStars[stage!!.id] ?: 0) == 0
 
         var xpGain = totalReps * XP_PER_REP + result.perfects * XP_PER_PERFECT
         var goldGain = 0
@@ -131,7 +173,10 @@ object Progression {
         if (wonStage) {
             stars = starsFor(result.heroHpFraction)
             xpGain += stage!!.xpReward
-            goldGain = stage.goldReward * if (firstClear) 2 else 1
+            goldGain = when {
+                daily -> if (firstClear) stage.goldReward else 0
+                else -> stage.goldReward * if (firstClear) 2 else 1
+            }
         } else if (stage == null) {
             goldGain = totalReps / 2
         }
@@ -173,7 +218,7 @@ object Progression {
             xp = xpGain,
         )
 
-        val newStars = if (wonStage) {
+        val newStars = if (wonStage && !daily) {
             save.stageStars + (stage!!.id to maxOf(save.stageStars[stage.id] ?: 0, stars))
         } else save.stageStars
 
@@ -190,7 +235,9 @@ object Progression {
             battlesWon = save.battlesWon + if (wonStage) 1 else 0,
             bestCombo = maxOf(save.bestCombo, result.bestCombo),
             history = if (totalReps > 0) (listOf(record) + save.history).take(MAX_HISTORY) else save.history,
+            dailyBossDay = if (wonStage && daily) today else save.dailyBossDay,
         )
+        val newItems = GameData.cosmetics.filter { updated.owns(it) && !save.owns(it) }
         val summary = RewardSummary(
             result = result,
             xpGained = xpGain,
@@ -202,6 +249,7 @@ object Progression {
             statLevelUps = statUps,
             streak = streak,
             streakExtended = extended,
+            newItems = newItems,
         )
         return updated to summary
     }
