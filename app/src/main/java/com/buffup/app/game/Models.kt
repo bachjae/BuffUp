@@ -118,7 +118,7 @@ sealed interface Unlock {
     data class Level(val level: Int) : Unlock
 }
 
-/** Something the hero can wear. [index] is its column in the hero parts atlas. */
+/** Something the hero can wear. [index] picks its layer strip in assets/hero. */
 data class Cosmetic(
     val id: String,
     val slot: Slot,
@@ -128,7 +128,7 @@ data class Cosmetic(
     val perk: String? = null,
 )
 
-/** How the hero looks. Numbers index into the hero parts atlas. */
+/** How the hero looks. Numbers pick layer strips in assets/hero. */
 @Serializable
 data class HeroLook(
     val body: Int = 0,
@@ -142,9 +142,9 @@ data class HeroLook(
     companion object {
         const val BODIES = 2
         const val SKINS = 4
-        /** Five drawn styles, plus bald. */
-        const val HAIR_STYLES = 6
-        const val HAIR_COLORS = 5
+        /** Eight drawn styles, plus bald. */
+        const val HAIR_STYLES = 9
+        const val HAIR_COLORS = 6
     }
 }
 

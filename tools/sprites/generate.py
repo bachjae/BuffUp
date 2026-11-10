@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generates every image BuffUp ships. Run from the repo root: python3 tools/sprites/generate.py
 
-Monsters and relics are procedural (see zzsprite.py); the hero and icons are drawn here as
-character grids; exercise pictograms and zone banners are drawn with simple geometry.
-Animated sprites are saved as a horizontal strip of square frames.
+Characters and monsters come from tools/lpc/build.py. This script makes everything else:
+relics are procedural (see zzsprite.py), icons are drawn here as character grids, and exercise
+pictograms and zone scenes are drawn with simple geometry.
 """
 import math
 import os
@@ -12,7 +12,6 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(__file__))
-from hero_parts import atlas  # noqa: E402
 from zzsprite import OUTLINE, Rng, sprite  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..", "app", "src", "main", "res")
@@ -42,26 +41,6 @@ def save(name, img):
 
 # ---- Monsters and relics: procedural ---------------------------------------------------------
 
-# name: (seed, size, hue, hue spread)
-MONSTERS = {
-    "m_slime": (26, 16, 110, 30),
-    "m_bat": (17, 16, 275, 40),
-    "m_shroom": (48, 16, 350, 30),
-    "m_crab": (59, 16, 15, 35),
-    "m_golem": (216, 22, 28, 28),
-    "m_spider": (42, 16, 290, 40),
-    "m_jelly": (102, 16, 205, 35),
-    "m_ghost": (72, 16, 175, 30),
-    "m_goblin": (4, 16, 90, 40),
-    "m_dragon": (218, 22, 2, 30),
-    "m_snowman": (108, 16, 195, 25),
-    "m_ogre": (122, 16, 25, 35),
-    "m_sloth": (93, 16, 225, 30),
-    "m_wraith": (16, 16, 262, 35),
-    "m_titan": (207, 22, 45, 28),
-    "m_dummy": (33, 16, 38, 20),
-}
-
 RELICS = {
     "r_gauntlets": (301, 0), "r_boots": (305, 25), "r_belt": (311, 350), "r_band": (318, 190),
     "r_charm": (322, 340), "r_hourglass": (327, 50), "r_coin": (333, 45), "r_lens": (340, 280),
@@ -69,14 +48,7 @@ RELICS = {
 }
 
 
-def monsters():
-    for name, (seed, size, hue, spread) in MONSTERS.items():
-        # Breathe in, breathe out, with a blink on the way back down.
-        frames = [(1.0, False), (1.05, False), (1.1, False), (1.05, True)]
-        save(name, strip([
-            to_image(sprite(seed, size, hue=hue, hue_spread=spread, scale=s, blink=b))
-            for s, b in frames
-        ]))
+def relics():
     for name, (seed, hue) in RELICS.items():
         save(name, to_image(sprite(seed, 14, hue=hue, hue_spread=25, scale=1.15, eyes=False)))
 
@@ -389,24 +361,20 @@ def scenes():
 # ---- App icon --------------------------------------------------------------------------------
 
 def default_hero():
-    """The starting hero with its outline, as the app draws it."""
-    from hero_parts import accessory, body, hair, outfit
-    img = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
-    for tile in (body(0, 0), outfit(0, 0), hair(0, 0), accessory(1)):
-        img.alpha_composite(tile.img)
-    src = img.copy().load()
-    for y in range(24):
-        for x in range(24):
-            near = ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))
-            if src[x, y][3] == 0 and any(0 <= i < 24 and 0 <= j < 24 and src[i, j][3] for i, j in near):
-                img.putpixel((x, y), OUTLINE)
-    return img
+    """The starting hero, flattened from the LPC layer strips (run tools/lpc/build.py first)."""
+    layers = os.path.join(ROOT, "..", "assets", "hero")
+    frame, cell = 160, 64
+    img = Image.new("RGBA", (frame, frame), (0, 0, 0, 0))
+    for name in ("body_0_0", "outfit_0_0", "hair_0_0", "hat_1"):
+        img.alpha_composite(Image.open(os.path.join(layers, name + ".png")).convert("RGBA").crop((0, 0, frame, frame)))
+    pad = (frame - cell) // 2
+    return img.crop((pad, pad, pad + cell, pad + cell))
 
 
 def app_icon():
     hero = default_hero()
     size = 432  # 108dp at xxxhdpi
-    scale = 11
+    scale = 5
     fg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     big = hero.resize((hero.width * scale, hero.height * scale), Image.NEAREST)
     fg.alpha_composite(big, ((size - big.width) // 2, (size - big.height) // 2))
@@ -424,10 +392,9 @@ def app_icon():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    monsters()
+    relics()
     icons()
     pictograms()
     scenes()
-    save("hero_parts", atlas())
     app_icon()
     print(f"wrote {len(os.listdir(OUT))} images to {os.path.relpath(OUT)}")

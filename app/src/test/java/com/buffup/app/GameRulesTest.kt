@@ -264,11 +264,11 @@ class GameRulesTest {
         fun item(id: String) = GameData.cosmetics.first { it.id == id }
         val fresh = GameSave(gold = 100)
         assertTrue(fresh.owns(item("o_tank")))
-        assertFalse(fresh.owns(item("a_cap")))
-        val capped = fresh.buyCosmetic(item("a_cap"))
+        assertFalse(fresh.owns(item("a_bandana")))
+        val capped = fresh.buyCosmetic(item("a_bandana"))
         assertEquals(40, capped.gold)
-        assertEquals(item("a_cap").index, capped.look.accessory) // bought items are put on
-        assertEquals(capped, capped.buyCosmetic(item("o_track"))) // too expensive
+        assertEquals(item("a_bandana").index, capped.look.accessory) // bought items are put on
+        assertEquals(capped, capped.buyCosmetic(item("o_leather"))) // too expensive
         assertEquals(fresh, fresh.wear(item("o_armor"))) // locked items cannot be worn
 
         val (afterBoss, summary) = Progression.applyResult(fresh, win(5), 100)

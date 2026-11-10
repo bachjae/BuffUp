@@ -61,8 +61,8 @@ import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.pixel
 
 private val TABS = listOf("Body", "Hair", "Outfit", "Headgear", "Weapon")
-private val SKIN_COLORS = listOf(0xFFF6C9A0, 0xFFE0A070, 0xFFB5754A, 0xFF7A4A2C).map(::Color)
-private val HAIR_COLORS = listOf(0xFF5A3418, 0xFF26222E, 0xFFF2CB52, 0xFFD9502E, 0xFFFF6FB5).map(::Color)
+private val SKIN_COLORS = listOf(0xFFF9D5BA, 0xFFD38B59, 0xFFAE6B3F, 0xFF9C663E).map(::Color)
+private val HAIR_COLORS = listOf(0xFF5A3418, 0xFF26222E, 0xFFF2CB52, 0xFFC0392B, 0xFFEDEDED, 0xFFFF6FB5).map(::Color)
 
 private fun HeroLook.with(item: Cosmetic) = when (item.slot) {
     Slot.OUTFIT -> copy(outfit = item.index)

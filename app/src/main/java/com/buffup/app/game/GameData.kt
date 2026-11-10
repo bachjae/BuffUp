@@ -25,21 +25,21 @@ object GameData {
     private val boss = setOf(Trait.SHIFTER, Trait.ENRAGE)
 
     private val specs = listOf(
-        Spec("Couch Slime", "m_slime", 60, HEAVY, "Sit down. Stay a while..."),
-        Spec("Snooze Bat", "m_bat", 90, FLYING, "Five more minutes!"),
-        Spec("Lazy Shroom", "m_shroom", 110, ARMORED, "Why stand when you can sprout?"),
-        Spec("Procrasti-Crab", "m_crab", 140, SLIPPERY, "We can fight tomorrow."),
-        Spec("Sofa Golem", "m_golem", 260, HEAVY, "NONE SHALL LEAVE THE CUSHIONS.", boss),
-        Spec("Stitch Spider", "m_spider", 200, FLYING, "Feel that pinch in your side?"),
-        Spec("Jelly Legs", "m_jelly", 240, HEAVY, "Wobble, wobble, wobble.", setOf(Trait.REGEN)),
-        Spec("Doom Scroller", "m_ghost", 280, ARMORED, "Just one more video..."),
-        Spec("Snack Goblin", "m_goblin", 320, SLIPPERY, "Crunch chips, not abs.", setOf(Trait.REGEN)),
-        Spec("Lord Lactic", "m_dragon", 550, ARMORED, "I AM THE BURN.", boss),
-        Spec("Frost Slacker", "m_snowman", 420, FLYING, "Too cold to train today.", setOf(Trait.ENRAGE)),
-        Spec("Gravity Ogre", "m_ogre", 480, HEAVY, "Down is easy. Up is mine.", setOf(Trait.REGEN)),
-        Spec("Iron Sloth", "m_sloth", 540, SLIPPERY, "Slow... and... steady... loses.", setOf(Trait.REGEN)),
-        Spec("Skip-Day Wraith", "m_wraith", 600, ARMORED, "You missed one. Miss another.", setOf(Trait.ENRAGE)),
-        Spec("Titan of Tomorrow", "m_titan", 1000, FLYING, "TOMORROW NEVER COMES.", boss + Trait.REGEN),
+        Spec("Couch Goblin", "mob_goblin", 60, HEAVY, "Sit down. Stay a while..."),
+        Spec("Snooze Imp", "mob_imp", 90, FLYING, "Five more minutes!"),
+        Spec("Lazy Boar", "mob_boar", 110, ARMORED, "Why stand when you can wallow?"),
+        Spec("Procrasti-Rat", "mob_rat", 140, SLIPPERY, "We can fight tomorrow."),
+        Spec("Sofa Troll", "mob_troll", 260, HEAVY, "NONE SHALL LEAVE THE CUSHIONS.", boss),
+        Spec("Cramp Vampire", "mob_vampire", 200, FLYING, "Feel that pinch in your side?"),
+        Spec("Wobble Zombie", "mob_zombie", 240, HEAVY, "Legs... so... heavy...", setOf(Trait.REGEN)),
+        Spec("Doom Scroller", "mob_skeleton", 280, ARMORED, "Just one more video..."),
+        Spec("Snack Pig", "mob_pig", 320, SLIPPERY, "Crunch chips, not abs.", setOf(Trait.REGEN)),
+        Spec("Lord Lactic", "mob_minotaur", 550, ARMORED, "I AM THE BURN.", boss),
+        Spec("Frost Drake", "mob_drake", 420, FLYING, "Too cold to train today.", setOf(Trait.ENRAGE)),
+        Spec("Gravity Orc", "mob_orc", 480, HEAVY, "Down is easy. Up is mine.", setOf(Trait.REGEN)),
+        Spec("Iron Sloth", "mob_franken", 540, SLIPPERY, "Slow... and... steady... loses.", setOf(Trait.REGEN)),
+        Spec("Skip-Day Reaper", "mob_reaper", 600, ARMORED, "You missed one. Miss another.", setOf(Trait.ENRAGE)),
+        Spec("Titan of Tomorrow", "mob_titan", 1000, FLYING, "TOMORROW NEVER COMES.", boss + Trait.REGEN),
     )
 
     val stages: List<Stage> = specs.mapIndexed { i, s ->
@@ -85,7 +85,7 @@ object GameData {
     fun stage(id: Int): Stage = stages.first { it.id == id }
 
     val trainingDummy = Monster(
-        name = "Training Dummy", art = "m_dummy", maxHp = Int.MAX_VALUE, attack = 0,
+        name = "Training Dummy", art = "mob_dummy", maxHp = Int.MAX_VALUE, attack = 0,
         attackIntervalMs = Long.MAX_VALUE, type = MonsterType.ARMORED, taunt = "Hit me with your best rep.",
     )
 
@@ -119,34 +119,34 @@ object GameData {
     }
 
     // ---- Wardrobe ------------------------------------------------------------------------
-    // Index order matches the columns of the hero parts atlas (tools/sprites/hero_parts.py).
+    // Index order matches the layer tables in tools/lpc/build.py.
 
-    val bodyNames = listOf("Broad", "Slim")
-    val hairNames = listOf("Short", "Long", "Mohawk", "Top knot", "Curly", "Bald")
+    val bodyNames = listOf("Masculine", "Feminine")
+    val hairNames = listOf("Short", "Long", "Mohawk", "Bob", "Afro", "Spiked", "Pixie", "Curly", "Bald")
 
     val cosmetics: List<Cosmetic> = listOf(
         Cosmetic("o_tank", Slot.OUTFIT, 0, "Gym Tank", Unlock.Free),
         Cosmetic("o_gi", Slot.OUTFIT, 1, "Dojo Gi", Unlock.Level(3)),
-        Cosmetic("o_hoodie", Slot.OUTFIT, 2, "Cozy Hoodie", Unlock.Gold(120)),
+        Cosmetic("o_sweater", Slot.OUTFIT, 2, "Cozy Sweater", Unlock.Gold(120)),
         Cosmetic("o_armor", Slot.OUTFIT, 3, "Knight Plate", Unlock.Boss(5)),
-        Cosmetic("o_track", Slot.OUTFIT, 4, "Tracksuit", Unlock.Gold(200)),
+        Cosmetic("o_leather", Slot.OUTFIT, 4, "Leather Armor", Unlock.Gold(200)),
         Cosmetic("o_ninja", Slot.OUTFIT, 5, "Shadow Garb", Unlock.Boss(10)),
         Cosmetic("o_champ", Slot.OUTFIT, 6, "Champion Gold", Unlock.Boss(15)),
 
         Cosmetic("a_none", Slot.ACCESSORY, 0, "None", Unlock.Free),
         Cosmetic("a_band", Slot.ACCESSORY, 1, "Headband", Unlock.Free),
-        Cosmetic("a_cap", Slot.ACCESSORY, 2, "Cap", Unlock.Gold(60)),
-        Cosmetic("a_shades", Slot.ACCESSORY, 3, "Shades", Unlock.Gold(100)),
+        Cosmetic("a_bandana", Slot.ACCESSORY, 2, "Bandana", Unlock.Gold(60)),
+        Cosmetic("a_cap", Slot.ACCESSORY, 3, "Leather Cap", Unlock.Gold(100)),
         Cosmetic("a_crown", Slot.ACCESSORY, 4, "Titan Crown", Unlock.Boss(15)),
         Cosmetic("a_helm", Slot.ACCESSORY, 5, "Horned Helm", Unlock.Boss(5)),
-        Cosmetic("a_phones", Slot.ACCESSORY, 6, "Headphones", Unlock.Level(5)),
-        Cosmetic("a_halo", Slot.ACCESSORY, 7, "Halo", Unlock.Level(10)),
+        Cosmetic("a_hood", Slot.ACCESSORY, 6, "Shadow Hood", Unlock.Level(5)),
+        Cosmetic("a_wizard", Slot.ACCESSORY, 7, "Wizard Hat", Unlock.Level(10)),
 
         Cosmetic("w_fists", Slot.WEAPON, 0, "Bare Fists", Unlock.Free),
-        Cosmetic("w_gloves", Slot.WEAPON, 1, "Boxing Gloves", Unlock.Free, "Push-ups +10% damage"),
-        Cosmetic("w_sword", Slot.WEAPON, 2, "Steel Sword", Unlock.Level(2), "Combos last 0.5s longer"),
-        Cosmetic("w_hammer", Slot.WEAPON, 3, "War Hammer", Unlock.Gold(250), "Squats +10% damage"),
-        Cosmetic("w_dumbbell", Slot.WEAPON, 4, "Dumbbell", Unlock.Level(4), "Sit-ups +10% damage"),
+        Cosmetic("w_dagger", Slot.WEAPON, 1, "Dagger", Unlock.Free, "Push-ups +10% damage"),
+        Cosmetic("w_sword", Slot.WEAPON, 2, "Longsword", Unlock.Level(2), "Combos last 0.5s longer"),
+        Cosmetic("w_axe", Slot.WEAPON, 3, "War Axe", Unlock.Gold(250), "Squats +10% damage"),
+        Cosmetic("w_mace", Slot.WEAPON, 4, "Mace", Unlock.Level(4), "Sit-ups +10% damage"),
         Cosmetic("w_staff", Slot.WEAPON, 5, "Storm Staff", Unlock.Boss(10), "Jumping jacks +10% damage"),
     )
 

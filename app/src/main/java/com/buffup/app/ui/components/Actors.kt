@@ -1,6 +1,5 @@
 package com.buffup.app.ui.components
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,54 +9,70 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.res.imageResource
 import com.buffup.app.game.HeroLook
 import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** How a character carries itself when nothing else is happening. */
 enum class Mood { IDLE, CHEER, DOWN }
 
-/** A looping 0..1 clock that all idle motion is derived from, so loops stay in step. */
+private const val LOOP_MS = 60_000
+private const val NEVER = Long.MIN_VALUE / 2
+
+/** Milliseconds on a clock that wraps once a minute; all frame choices are derived from it. */
 @Composable
-private fun idleClock(periodMs: Int): Float {
-    val t by rememberInfiniteTransition(label = "idle")
-        .animateFloat(0f, 1f, infiniteRepeatable(tween(periodMs, easing = LinearEasing)), label = "clock")
-    return t
+private fun animationClock(): Long {
+    val t by rememberInfiniteTransition(label = "actor")
+        .animateFloat(0f, LOOP_MS.toFloat(), infiniteRepeatable(tween(LOOP_MS, easing = LinearEasing)), label = "ms")
+    return t.toLong()
 }
 
-/** Runs 1 -> 0 each time [key] changes to a new non-zero value: the envelope of a one-shot move. */
+/** Remembers when [key] last changed to a non-zero value, so a one-shot clip can play from there. */
 @Composable
-private fun pulse(key: Int, durationMs: Int): Float {
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(key) {
-        if (key != 0) {
-            a.snapTo(1f)
-            a.animateTo(0f, tween(durationMs, easing = LinearEasing))
-        }
+private fun triggeredAt(key: Any, active: Boolean, now: Long): Long {
+    var at by remember { mutableLongStateOf(NEVER) }
+    val current by rememberUpdatedState(now)
+    LaunchedEffect(key) { at = if (active) current else NEVER }
+    // The clock wrapped since the trigger: treat the clip as long finished.
+    return if (now < at) NEVER else at
+}
+
+private val CHEER = listOf(15, 16, 17, 18, 19, 20, 21, 20, 19, 18, 17, 16)
+private const val SLASH_MS = 70
+private const val HURT_MS = 110
+
+/**
+ * Picks the strip frame for a character: collapsing wins over attacking, which wins over the
+ * mood's idle loop. Returns the frame and a vertical bob in sprite pixels.
+ */
+private fun frameFor(now: Long, mood: Mood, moodAt: Long, attackAt: Long): Pair<Int, Int> {
+    if (mood == Mood.DOWN) {
+        val i = ((now - moodAt) / HURT_MS).coerceIn(0, 5).toInt()
+        return Strip.HURT.first + i to 0
     }
-    return a.value
+    val swing = (now - attackAt) / SLASH_MS
+    if (swing in 0..5) return Strip.SLASH.first + swing.toInt() to 0
+    return when (mood) {
+        Mood.CHEER -> CHEER[((now / 100) % CHEER.size).toInt()] to if ((now / 300) % 2 == 0L) -3 else 0
+        else -> Strip.STAND to if ((now / 550) % 2 == 0L) 0 else 1 // slow breathing bob
+    }
 }
 
 /**
- * The hero, alive: breathes and blinks when idle, lunges when [attackKey] changes, flinches
- * red when [hurtKey] changes, jumps for joy in [Mood.CHEER] and lies flat in [Mood.DOWN].
- * Motion snaps to whole sprite pixels so it reads as hand-animated frames.
+ * The hero, animated from LPC frames: breathes when idle, swings on each [attackKey] change,
+ * flinches red on each [hurtKey] change, celebrates in [Mood.CHEER] and collapses in [Mood.DOWN].
  */
 @Composable
 fun HeroActor(
@@ -67,62 +82,14 @@ fun HeroActor(
     hurtKey: Int = 0,
     mood: Mood = Mood.IDLE,
 ) {
-    val res = LocalContext.current.resources
-    val open = remember(look) { HeroPainter.render(res, look, blink = false) }
-    val shut = remember(look) { HeroPainter.render(res, look, blink = true) }
-    val clock = idleClock(3200)
-    val attack = pulse(attackKey, 280)
-    val hurt = pulse(hurtKey, 450)
-
-    Canvas(modifier) {
-        val side = min(size.width, size.height)
-        val unit = side / HeroPainter.TILE
-        val feet = Offset(size.width / 2, (size.height + side) / 2 - unit)
-        val beat = (clock * 4) % 1f // four breaths per loop
-
-        var dx = 0f
-        var dy = 0f
-        var squash = 1f
-        var tilt = 0f
-        when (mood) {
-            Mood.IDLE -> squash = if (beat > 0.5f) 1f - 1f / HeroPainter.TILE else 1f
-            Mood.CHEER -> {
-                val hop = abs(sin(beat * PI)).toFloat()
-                dy = -(hop * 4).roundToInt() * unit
-                squash = if (hop < 0.15f) 1f - 1f / HeroPainter.TILE else 1f
-            }
-            Mood.DOWN -> tilt = -90f
-        }
-        // Lunge out and back, leaning into the swing.
-        val swing = sin(attack * PI).toFloat()
-        dx += (swing * 4).roundToInt() * unit
-        tilt += swing * 14f
-        // Knocked back and shaking.
-        dx -= (hurt * 2).roundToInt() * unit + (sin(hurt * 30f) * hurt * 1.5f).roundToInt() * unit
-
-        val blinking = mood != Mood.DOWN && clock > 0.95f
-        translate(dx, dy) {
-            rotate(tilt, feet) {
-                scale(1f, squash, feet) {
-                    drawImage(
-                        image = if (blinking || mood == Mood.DOWN) shut else open,
-                        dstOffset = IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2).roundToInt()),
-                        dstSize = IntSize(side.roundToInt(), side.roundToInt()),
-                        // Modulate keeps the sprite's shape and shading while washing it red.
-                        colorFilter = if (hurt > 0.55f) ColorFilter.tint(Color(0xFFFF7080), BlendMode.Modulate) else null,
-                        alpha = if (mood == Mood.DOWN) 0.85f else 1f,
-                        filterQuality = FilterQuality.None,
-                    )
-                }
-            }
-        }
-    }
+    val context = LocalContext.current
+    val strip = remember(look) { HeroPainter.strip(context, look) }
+    Actor(strip, modifier, facing = 1, attackKey = attackKey, hitKey = hurtKey, mood = mood, hitTint = Color(0xFFFF7080))
 }
 
 /**
- * A monster, alive: cycles its breathing frames, hovers if [flying] or squashes if not,
- * recoils white when [hitKey] changes, lunges at the hero when [attackKey] changes, and
- * topples and fades once [dead].
+ * A monster, animated from LPC frames: breathes (or hovers, if [flying]), recoils white on
+ * each [hitKey] change, swings on each [attackKey] change, and collapses once [dead].
  */
 @Composable
 fun MonsterActor(
@@ -133,55 +100,55 @@ fun MonsterActor(
     attackKey: Int = 0,
     dead: Boolean = false,
 ) {
-    val bitmap = artBitmap(art)
-    val frames = (bitmap.width / bitmap.height).coerceAtLeast(1)
-    val clock = idleClock(3840)
-    val hit = pulse(hitKey, 300)
-    val attack = pulse(attackKey, 420)
-    val fall = remember { Animatable(0f) }
-    LaunchedEffect(dead) { if (dead) fall.animateTo(1f, tween(900)) else fall.snapTo(0f) }
+    val strip = ImageBitmap.imageResource(stripRes(art))
+    Actor(
+        strip, modifier, facing = -1, attackKey = attackKey, hitKey = hitKey,
+        mood = if (dead) Mood.DOWN else Mood.IDLE, hitTint = null, flying = flying, fadeWhenDown = true,
+    )
+}
+
+@Composable
+private fun Actor(
+    strip: ImageBitmap,
+    modifier: Modifier,
+    facing: Int,
+    attackKey: Int,
+    hitKey: Int,
+    mood: Mood,
+    hitTint: Color?,
+    flying: Boolean = false,
+    fadeWhenDown: Boolean = false,
+) {
+    val now = animationClock()
+    val attackAt = triggeredAt(attackKey, attackKey != 0, now)
+    val hitAt = triggeredAt(hitKey, hitKey != 0, now)
+    val moodAt = triggeredAt(mood, true, now)
 
     Canvas(modifier) {
-        val side = min(size.width, size.height)
-        val unit = side / bitmap.height
-        val feet = Offset(size.width / 2, (size.height + side) / 2 - 2 * unit)
-        val beat = (clock * 4) % 1f
+        val unit = minOf(size.width, size.height) * Strip.ZOOM / Strip.CELL
+        val (frame, bob) = frameFor(now, mood, moodAt, attackAt)
+        val down = mood == Mood.DOWN
 
         var dx = 0f
-        var dy = 0f
-        var squash = 1f
-        if (flying) {
-            dy = -(1 + sin(clock * 4 * PI).toFloat()).times(1.5f).roundToInt() * unit - unit
-        } else if (beat > 0.5f) {
-            squash = 1f - 1f / bitmap.height
-        }
-        dx += (sin(hit * 22f) * hit * 2).roundToInt() * unit
-        // Wind up away from the hero, then lunge toward the left where the hero stands.
-        val lunge = sin(attack * PI).toFloat()
-        dx -= (lunge * 5).roundToInt() * unit
-        val grow = 1f + 0.18f * lunge
-        dy += fall.value * 3 * unit
+        var dy = bob * unit
+        if (flying && !down) dy = (-6 + 3 * sin(now / 1000f * 2 * PI)).toFloat() * unit
 
-        val frame = if (dead) 0 else (clock * 16).toInt() % frames
+        // Step toward the opponent while swinging.
+        val swing = (now - attackAt).toFloat() / (6 * SLASH_MS)
+        if (swing in 0f..1f && !down) dx += facing * sin(swing * PI).toFloat() * 10 * unit
+
+        // Knocked back and shaking for a moment after being hit.
+        val hit = 1f - ((now - hitAt) / 320f).coerceIn(0f, 1f)
+        if (hit > 0f && !down) dx -= facing * (hit * 4 + sin(hit * 28f) * hit * 2) * unit
+
+        val filter = when {
+            hit > 0.55f && !down -> if (hitTint != null) ColorFilter.tint(hitTint, BlendMode.Modulate)
+            else ColorFilter.tint(Color.White, BlendMode.SrcIn)
+            else -> null
+        }
+        val fallen = ((now - moodAt) / 900f).coerceIn(0f, 1f)
         translate(dx, dy) {
-            rotate(fall.value * 80f, feet) {
-                scale(grow, grow * squash, feet) {
-                    drawImage(
-                        image = bitmap,
-                        srcOffset = IntOffset(frame * bitmap.height, 0),
-                        srcSize = IntSize(bitmap.height, bitmap.height),
-                        dstOffset = IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2).roundToInt()),
-                        dstSize = IntSize(side.roundToInt(), side.roundToInt()),
-                        colorFilter = when {
-                            hit > 0.6f -> ColorFilter.tint(Color.White, BlendMode.SrcIn)
-                            lunge > 0.5f -> ColorFilter.tint(Color(0xFFFF9090), BlendMode.Modulate)
-                            else -> null
-                        },
-                        alpha = 1f - fall.value * 0.75f,
-                        filterQuality = FilterQuality.None,
-                    )
-                }
-            }
+            drawStripFrame(strip, frame, colorFilter = filter, alpha = if (down && fadeWhenDown) 1f - 0.5f * fallen else 1f)
         }
     }
 }

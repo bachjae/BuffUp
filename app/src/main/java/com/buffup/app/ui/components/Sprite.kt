@@ -22,12 +22,22 @@ import kotlin.math.min
 
 /** Game code refers to art by name so it stays free of Android resources. */
 private val ART = mapOf(
-    "m_slime" to R.drawable.m_slime, "m_bat" to R.drawable.m_bat, "m_shroom" to R.drawable.m_shroom,
-    "m_crab" to R.drawable.m_crab, "m_golem" to R.drawable.m_golem, "m_spider" to R.drawable.m_spider,
-    "m_jelly" to R.drawable.m_jelly, "m_ghost" to R.drawable.m_ghost, "m_goblin" to R.drawable.m_goblin,
-    "m_dragon" to R.drawable.m_dragon, "m_snowman" to R.drawable.m_snowman, "m_ogre" to R.drawable.m_ogre,
-    "m_sloth" to R.drawable.m_sloth, "m_wraith" to R.drawable.m_wraith, "m_titan" to R.drawable.m_titan,
-    "m_dummy" to R.drawable.m_dummy,
+    "mob_goblin" to R.drawable.mob_goblin,
+    "mob_imp" to R.drawable.mob_imp,
+    "mob_boar" to R.drawable.mob_boar,
+    "mob_rat" to R.drawable.mob_rat,
+    "mob_troll" to R.drawable.mob_troll,
+    "mob_vampire" to R.drawable.mob_vampire,
+    "mob_zombie" to R.drawable.mob_zombie,
+    "mob_skeleton" to R.drawable.mob_skeleton,
+    "mob_pig" to R.drawable.mob_pig,
+    "mob_minotaur" to R.drawable.mob_minotaur,
+    "mob_drake" to R.drawable.mob_drake,
+    "mob_orc" to R.drawable.mob_orc,
+    "mob_franken" to R.drawable.mob_franken,
+    "mob_reaper" to R.drawable.mob_reaper,
+    "mob_titan" to R.drawable.mob_titan,
+    "mob_dummy" to R.drawable.mob_dummy,
     "r_gauntlets" to R.drawable.r_gauntlets, "r_boots" to R.drawable.r_boots, "r_belt" to R.drawable.r_belt,
     "r_band" to R.drawable.r_band, "r_charm" to R.drawable.r_charm, "r_hourglass" to R.drawable.r_hourglass,
     "r_coin" to R.drawable.r_coin, "r_lens" to R.drawable.r_lens, "r_plate" to R.drawable.r_plate,
@@ -48,7 +58,29 @@ private val ART = mapOf(
     "ic_chest" to R.drawable.ic_chest, "ic_up" to R.drawable.ic_up, "ic_down" to R.drawable.ic_down,
 )
 
-fun artRes(art: String): Int = ART[art] ?: R.drawable.m_dummy
+fun artRes(art: String): Int = ART[art] ?: R.drawable.mob_dummy
+
+/** Animation strips for monsters, keyed by the same name as their still image. */
+private val STRIPS = mapOf(
+    "mob_goblin" to R.drawable.mob_goblin_strip,
+    "mob_imp" to R.drawable.mob_imp_strip,
+    "mob_boar" to R.drawable.mob_boar_strip,
+    "mob_rat" to R.drawable.mob_rat_strip,
+    "mob_troll" to R.drawable.mob_troll_strip,
+    "mob_vampire" to R.drawable.mob_vampire_strip,
+    "mob_zombie" to R.drawable.mob_zombie_strip,
+    "mob_skeleton" to R.drawable.mob_skeleton_strip,
+    "mob_pig" to R.drawable.mob_pig_strip,
+    "mob_minotaur" to R.drawable.mob_minotaur_strip,
+    "mob_drake" to R.drawable.mob_drake_strip,
+    "mob_orc" to R.drawable.mob_orc_strip,
+    "mob_franken" to R.drawable.mob_franken_strip,
+    "mob_reaper" to R.drawable.mob_reaper_strip,
+    "mob_titan" to R.drawable.mob_titan_strip,
+    "mob_dummy" to R.drawable.mob_dummy_strip,
+)
+
+fun stripRes(art: String): Int = STRIPS[art] ?: R.drawable.mob_dummy_strip
 
 @Composable
 fun artBitmap(art: String): ImageBitmap = ImageBitmap.imageResource(artRes(art))

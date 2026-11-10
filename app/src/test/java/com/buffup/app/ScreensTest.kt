@@ -63,7 +63,7 @@ class ScreensTest {
             statXp = mapOf(Exercise.PUSHUP to 48, Exercise.SQUAT to 90, Exercise.SITUP to 12, Exercise.JACK to 30),
             totalReps = mapOf(Exercise.PUSHUP to 48, Exercise.SQUAT to 90, Exercise.SITUP to 12, Exercise.JACK to 30),
             stageStars = mapOf(1 to 3, 2 to 3, 3 to 2, 4 to 1), relics = setOf(GameData.RELIC_BOOTS),
-            look = HeroLook(body = 1, skin = 1, hair = 1, hairColor = 3, outfit = 1, accessory = 1, weapon = 2),
+            look = HeroLook(body = 1, skin = 1, hair = 1, hairColor = 3, outfit = 4, accessory = 1, weapon = 2),
             streak = 3, bestStreak = 5, lastActiveDay = today - 1, battlesWon = 6, bestCombo = 9,
         ),
         BattleResult(GameData.stage(5), true, mapOf(Exercise.SQUAT to 14, Exercise.PUSHUP to 6), 3, 7, 0.5f, 60_000, powerStrikes = 2), today,
@@ -145,10 +145,10 @@ class ScreensTest {
                         HeroActor(save.first.look, Modifier.size(100.dp), hurtKey = key)
                     }
                     Row {
-                        MonsterActor("m_slime", Modifier.size(100.dp))
-                        MonsterActor("m_bat", Modifier.size(100.dp), flying = true)
-                        MonsterActor("m_crab", Modifier.size(100.dp), hitKey = key)
-                        MonsterActor("m_golem", Modifier.size(100.dp), attackKey = key, dead = dead)
+                        MonsterActor("mob_goblin", Modifier.size(100.dp))
+                        MonsterActor("mob_imp", Modifier.size(100.dp), flying = true)
+                        MonsterActor("mob_orc", Modifier.size(100.dp), hitKey = key)
+                        MonsterActor("mob_minotaur", Modifier.size(100.dp), attackKey = key, dead = dead)
                     }
                     HeroActor(save.first.look, Modifier.size(100.dp), mood = Mood.DOWN)
                 }

@@ -1,8 +1,11 @@
 package com.buffup.app.ui.components
 
-import android.content.res.Resources
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Rect
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -13,96 +16,124 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import com.buffup.app.R
 import com.buffup.app.game.HeroLook
 import com.buffup.app.ui.theme.Palette
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Builds the hero from layers of the parts atlas (see tools/sprites/hero_parts.py for the
- * row layout) and outlines the result, so any combination of parts gets one clean border.
+ * Layout of every character strip produced by tools/lpc/build.py: square frames, with the
+ * character in the middle [CELL] pixels and room around it for weapon swings.
+ */
+object Strip {
+    const val FRAME = 160
+    const val CELL = 64
+    const val STAND = 0
+    val WALK = 1..8
+    val SLASH = 9..14
+    val CAST = 15..21
+    val HURT = 22..27
+    const val COUNT = 28
+
+    /** How much larger than its box a character is drawn, so the figure fills the box. */
+    const val ZOOM = 1.35f
+    /** Where the feet are within the cell, top to bottom. */
+    const val FEET = 62f / 64f
+}
+
+/**
+ * Draws one frame of a character strip so that the character's cell fills the canvas, anchored
+ * at the feet. Weapon swings may spill outside the box; that is intended.
+ */
+fun DrawScope.drawStripFrame(
+    strip: ImageBitmap,
+    frame: Int,
+    frameSize: Int = strip.height,
+    colorFilter: ColorFilter? = null,
+    alpha: Float = 1f,
+) {
+    val box = minOf(size.width, size.height)
+    val scale = box * Strip.ZOOM / Strip.CELL
+    val side = (frameSize * scale).roundToInt()
+    val pad = (frameSize - Strip.CELL) / 2f
+    // Put the cell's feet on the bottom-centre of the box.
+    val left = size.width / 2 - (pad + Strip.CELL / 2f) * scale
+    val top = size.height - (pad + Strip.CELL * Strip.FEET) * scale
+    drawImage(
+        image = strip,
+        srcOffset = IntOffset(frame * frameSize, 0),
+        srcSize = IntSize(frameSize, frameSize),
+        dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+        dstSize = IntSize(side, side),
+        colorFilter = colorFilter,
+        alpha = alpha,
+        filterQuality = FilterQuality.None,
+    )
+}
+
+/**
+ * Builds the hero from the layer strips in assets/hero. Layers are drawn back to front:
+ * weapon parts behind the body, body, outfit, hair, headgear, weapon parts in front.
  */
 internal object HeroPainter {
-    const val TILE = 24
-    private const val ROW_BODY = 0
-    private const val ROW_HAIR = 1
-    private const val ROW_OUTFIT = 6
-    private const val ROW_ACCESSORY = 8
-    private const val ROW_WEAPON = 9
-    private const val DRAWN_HAIR_STYLES = 5
-    private const val OUTLINE = 0xFF181028.toInt()
+    private const val BALD = 8
+    /** Headgear that covers the whole head, so hair must not poke through it. */
+    private val COVERS_HAIR = setOf(5, 6)
 
-    private var atlas: IntArray? = null
-    private var atlasWidth = 0
-    private const val ACCESSORY_SHADES = 3
-    private val cache = HashMap<Pair<HeroLook, Boolean>, ImageBitmap>()
+    private val strips = LruCache<HeroLook, ImageBitmap>(3)
+    private val stills = LruCache<HeroLook, ImageBitmap>(64)
 
-    /** [blink] closes the eyes, for the idle animation and for a knocked-out hero. */
-    fun render(res: Resources, look: HeroLook, blink: Boolean = false): ImageBitmap = cache.getOrPut(look to blink) {
-        val src = atlas ?: BitmapFactory.decodeResource(
-            res, R.drawable.hero_parts, BitmapFactory.Options().apply { inScaled = false },
-        ).let { bmp ->
-            atlasWidth = bmp.width
-            IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
-        }.also { atlas = it }
-
-        val out = IntArray(TILE * TILE)
-        fun layer(row: Int, col: Int) {
-            for (y in 0 until TILE) for (x in 0 until TILE) {
-                val c = src[(row * TILE + y) * atlasWidth + col * TILE + x]
-                if (c ushr 24 != 0) out[y * TILE + x] = c
-            }
-        }
-        layer(ROW_BODY, look.body * HeroLook.SKINS + look.skin)
-        if (blink && look.accessory != ACCESSORY_SHADES) {
-            // Eyes are the same two pixels on every body: lid the top one with the skin beside it.
-            val lid = out[7 * TILE + 11]
-            out[7 * TILE + 10] = lid
-            out[7 * TILE + 13] = lid
-        }
-        layer(ROW_OUTFIT + look.body, look.outfit)
-        if (look.hair < DRAWN_HAIR_STYLES) layer(ROW_HAIR + look.hair, look.hairColor)
-        layer(ROW_ACCESSORY, look.accessory)
-        layer(ROW_WEAPON + look.body, look.weapon)
-
-        val body = out.copyOf()
-        fun solid(x: Int, y: Int) = x in 0 until TILE && y in 0 until TILE && body[y * TILE + x] != 0
-        for (y in 0 until TILE) for (x in 0 until TILE) {
-            if (!solid(x, y) && (solid(x + 1, y) || solid(x - 1, y) || solid(x, y + 1) || solid(x, y - 1))) {
-                out[y * TILE + x] = OUTLINE
-            }
-        }
-        Bitmap.createBitmap(out, TILE, TILE, Bitmap.Config.ARGB_8888).asImageBitmap()
+    private fun layers(look: HeroLook): List<String> = buildList {
+        if (look.weapon > 0) add("weapon_${look.weapon}_behind")
+        add("body_${look.body}_${look.skin}")
+        add("outfit_${look.body}_${look.outfit}")
+        if (look.hair < BALD && look.accessory !in COVERS_HAIR) add("hair_${look.hair}_${look.hairColor}")
+        if (look.accessory > 0) add("hat_${look.accessory}")
+        if (look.weapon > 0) add("weapon_${look.weapon}_front")
     }
+
+    private fun compose(context: Context, look: HeroLook, frames: Int): ImageBitmap {
+        val out = Bitmap.createBitmap(frames * Strip.FRAME, Strip.FRAME, Bitmap.Config.ARGB_8888)
+        val canvas = AndroidCanvas(out)
+        val area = Rect(0, 0, out.width, out.height)
+        for (name in layers(look)) {
+            val layer = runCatching {
+                context.assets.open("hero/$name.png").use { BitmapFactory.decodeStream(it) }
+            }.getOrNull() ?: continue
+            canvas.drawBitmap(layer, area, area, null)
+            layer.recycle()
+        }
+        return out.asImageBitmap()
+    }
+
+    /** Every animation frame. Large, so only a few looks are kept. */
+    fun strip(context: Context, look: HeroLook): ImageBitmap =
+        strips.get(look) ?: compose(context.applicationContext, look, Strip.COUNT).also { strips.put(look, it) }
+
+    /** Just the standing frame, for wardrobe tiles and other places with many heroes at once. */
+    fun still(context: Context, look: HeroLook): ImageBitmap =
+        stills.get(look) ?: compose(context.applicationContext, look, 1).also { stills.put(look, it) }
 }
 
 /** The hero as currently dressed, standing still. Use [HeroActor] wherever it should move. */
 @Composable
 fun HeroSprite(look: HeroLook, modifier: Modifier = Modifier) {
-    val res = LocalContext.current.resources
-    val bitmap = remember(look) { HeroPainter.render(res, look) }
-    Canvas(modifier) {
-        val side = min(size.width, size.height)
-        drawImage(
-            image = bitmap,
-            dstOffset = IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2).roundToInt()),
-            dstSize = IntSize(side.roundToInt(), side.roundToInt()),
-            filterQuality = FilterQuality.None,
-        )
-    }
+    val context = LocalContext.current
+    val bitmap = remember(look) { HeroPainter.still(context, look) }
+    Canvas(modifier) { drawStripFrame(bitmap, 0) }
 }
 
 /**
  * A zone backdrop. It is cropped from the bottom so the ground and path are always visible;
- * content is laid out on top, with the path roughly [PATH_BIAS] of the way down.
+ * content is laid out on top.
  */
 @Composable
 fun Scene(art: String, modifier: Modifier = Modifier, dim: Float = 0f, content: @Composable BoxScope.() -> Unit) {

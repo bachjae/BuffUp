@@ -212,7 +212,7 @@ object Progression {
         val record = SessionRecord(
             day = today,
             title = stage?.monster?.name ?: "Training",
-            art = stage?.monster?.art ?: "m_dummy",
+            art = stage?.monster?.art ?: "mob_dummy",
             won = result.won,
             reps = totalReps,
             xp = xpGain,
