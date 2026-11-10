@@ -34,12 +34,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
@@ -57,12 +58,12 @@ import com.buffup.app.ui.theme.pixel
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** One "pixel" of the chunky UI frame. Borders, bevels and corner notches are multiples of it. */
+/** Outline thickness of the UI frame; corner radii and insets are multiples of it. */
 val Px = 3.dp
 
 /**
  * Text, optionally with a dark outline so it stays readable on scenes and coloured buttons.
- * The outline is the same text stroked underneath.
+ * The outline is the same text stroked underneath, nudged down a little for weight.
  */
 @Composable
 fun Label(
@@ -78,32 +79,20 @@ fun Label(
         BasicText(text, modifier, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         return
     }
-    // Thick enough to read, capped so large numerals keep their counters open.
-    val width = with(LocalDensity.current) { (base.fontSize.toPx() / 5f).coerceIn(3f, 4.dp.toPx()) }
+    val density = LocalDensity.current
+    val width = with(density) { (base.fontSize.toPx() / 4.5f).coerceIn(3f, 5.dp.toPx()) }
     Box(modifier) {
-        BasicText(
-            text, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-            style = base.copy(color = outline, drawStyle = Stroke(width, join = StrokeJoin.Round)),
-        )
+        val under = base.copy(color = outline, drawStyle = Stroke(width, join = StrokeJoin.Round))
+        BasicText(text, Modifier.offset(y = 1.5.dp), style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        BasicText(text, style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         BasicText(text, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** A plus-shaped fill: a rectangle with one-pixel corner notches, which reads as rounded. */
-private fun DrawScope.notched(color: Color, inset: Float, notch: Float) {
-    val w = size.width - 2 * inset
-    val h = size.height - 2 * inset
-    if (w <= 2 * notch || h <= 2 * notch) {
-        drawRect(color, Offset(inset, inset), Size(w.coerceAtLeast(0f), h.coerceAtLeast(0f)))
-        return
-    }
-    drawRect(color, Offset(inset + notch, inset), Size(w - 2 * notch, h))
-    drawRect(color, Offset(inset, inset + notch), Size(w, h - 2 * notch))
-}
-
 /**
- * The frame every panel, button and chip shares: a dark outline with notched corners, a fill,
- * a light top edge and a dark bottom edge.
+ * The frame every panel, button and chip shares: a soft drop shadow, a thick dark outline,
+ * a top-lit gradient fill and an inner highlight, so surfaces look moulded rather than flat.
+ * [bevel] off gives a sunken well instead: darker at the top, no gloss.
  */
 fun Modifier.pixelBox(
     fill: Color,
@@ -112,12 +101,27 @@ fun Modifier.pixelBox(
     px: Dp = Px,
 ): Modifier = drawBehind {
     val p = px.toPx()
-    notched(border, 0f, p)
-    notched(fill, p, p)
-    if (bevel && size.height > 6 * p) {
-        val w = size.width - 4 * p
-        drawRect(lerp(fill, Color.White, 0.28f), Offset(2 * p, p), Size(w, p))
-        drawRect(lerp(fill, Color.Black, 0.3f), Offset(2 * p, size.height - 2 * p), Size(w, p))
+    val radius = CornerRadius(p * 3.2f)
+    val inner = CornerRadius(p * 2.3f)
+    if (bevel) {
+        drawRoundRect(Color.Black.copy(alpha = 0.35f), Offset(0f, p * 1.2f), size, radius)
+    }
+    drawRoundRect(border, cornerRadius = radius)
+    val area = Size(size.width - 2 * p, size.height - 2 * p)
+    if (area.width <= 0f || area.height <= 0f) return@drawBehind
+    val top = if (bevel) lerp(fill, Color.White, 0.16f) else lerp(fill, Color.Black, 0.28f)
+    val bottom = if (bevel) lerp(fill, Color.Black, 0.2f) else fill
+    drawRoundRect(Brush.verticalGradient(listOf(top, bottom), p, size.height - p), Offset(p, p), area, inner)
+    if (bevel && size.height > 7 * p) {
+        // A rim of light just inside the outline, and a gloss across the upper half.
+        drawRoundRect(
+            Color.White.copy(alpha = 0.22f), Offset(p * 1.5f, p * 1.5f),
+            Size(size.width - 3 * p, size.height - 3 * p), CornerRadius(p * 1.9f), style = Stroke(p * 0.5f),
+        )
+        drawRoundRect(
+            Color.White.copy(alpha = 0.1f), Offset(p * 2f, p * 2f),
+            Size(size.width - 4 * p, (size.height - 4 * p) * 0.45f), CornerRadius(p * 1.6f),
+        )
     }
 }
 
@@ -196,11 +200,15 @@ fun StatBar(
     val target = fraction.coerceIn(0f, 1f)
     val shown by animateFloatAsState(target, tween(if (animate) 250 else 0), label = "bar")
     val px = if (height < 14.dp) 2.dp else Px
-    Box(modifier.height(height).pixelBox(Palette.Ink, bevel = false, px = px).padding(px)) {
+    Box(modifier.height(height).pixelBox(Palette.Inset, bevel = false, px = px).padding(px)) {
         Box(
             Modifier.fillMaxHeight().fillMaxWidth(shown).drawBehind {
-                drawRect(color)
-                drawRect(Color.White.copy(alpha = 0.4f), size = Size(size.width, size.height / 3))
+                val r = CornerRadius(size.height / 2.6f)
+                drawRoundRect(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.25f), lerp(color, Color.Black, 0.18f))), cornerRadius = r)
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.35f), Offset(size.height * 0.2f, size.height * 0.14f),
+                    Size((size.width - size.height * 0.4f).coerceAtLeast(0f), size.height * 0.26f), CornerRadius(size.height),
+                )
             }
         )
         content()

@@ -22,12 +22,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buffup.app.game.Cosmetic
@@ -40,10 +44,10 @@ import com.buffup.app.game.Progression.baseDamage
 import com.buffup.app.game.Progression.currentStreak
 import com.buffup.app.game.Progression.level
 import com.buffup.app.game.Progression.maxHp
-import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Progression.statLevel
 import com.buffup.app.game.Relic
 import com.buffup.app.ui.components.HeroActor
+import com.buffup.app.ui.components.Inset
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
 import com.buffup.app.ui.components.GroundShadow
@@ -72,22 +76,24 @@ fun HeroScreen(
     onBuyCosmetic: (Cosmetic) -> Unit,
 ) {
     var wardrobe by rememberSaveable { mutableStateOf(false) }
+    var credits by rememberSaveable { mutableStateOf(false) }
+    if (credits) CreditsDialog { credits = false }
     if (wardrobe) {
         WardrobeScreen(save, onLook, onWear, onBuyCosmetic, onBack = { wardrobe = false })
         return
     }
     Column(Modifier.fillMaxSize()) {
-        Scene(GameData.zones[save.nextStage().zone - 1].art, Modifier.fillMaxWidth().height(250.dp)) {
+        Scene("scene_town", Modifier.fillMaxWidth().height(270.dp)) { ground ->
             Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 LevelChip(save, Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 Counter("ic_heart", "${save.maxHp()}")
             }
-            Box(Modifier.align(BiasAlignment(-0.5f, PATH_BIAS + 0.08f)), Alignment.BottomCenter) {
+            Box(Modifier.align(BiasAlignment(-0.5f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 84.dp, height = 14.dp).offset(y = 4.dp))
                 HeroActor(save.look, Modifier.size(144.dp))
             }
-            Column(Modifier.align(BiasAlignment(0.8f, 0.55f)).width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(BiasAlignment(0.85f, 0.2f)).width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label(save.heroName, pixel(24.sp), maxLines = 1, outline = Palette.Ink)
                 Spacer(Modifier.height(6.dp))
                 PixelButton("CUSTOMIZE", { wardrobe = true }, Modifier.fillMaxWidth(), color = Palette.Purple, height = 44.dp, fontSize = 16)
@@ -135,6 +141,18 @@ fun HeroScreen(
                 Toggle(if (save.voiceEnabled) "ic_sound" else "ic_sound_off", "Voice coach", "Calls out reps and warnings so you never have to look.", save.voiceEnabled, onVoice)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).background(Palette.PanelLo))
                 Toggle("ic_camera", "Front camera", "Turn off to use the rear camera with a spotter.", save.frontCamera, onFrontCamera)
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).background(Palette.PanelLo))
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { credits = true }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Sprite("ic_star", Modifier.size(26.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Label("Credits", pixel(16.sp), outline = Palette.Ink)
+                        BodyText("The artists whose work appears in BuffUp.", size = 12)
+                    }
+                }
             }
 
             if (save.history.isNotEmpty()) {
@@ -160,6 +178,32 @@ fun HeroScreen(
                 }
             }
             Spacer(Modifier.height(2.dp))
+        }
+    }
+}
+
+private const val OTHER_CREDITS = """Backdrops: Gothicvania Town, Warped Caves, Mountain at Dusk and Forest Background by Ansimuz, CC0 (opengameart.org).
+Relic icons: generated with a port of ZzSprite by Frank Force, MIT.
+Fonts: Lilita One and Nunito, SIL Open Font License.
+
+"""
+
+/** Attribution for every third-party asset. The LPC licences require this to ship in the app. */
+@Composable
+private fun CreditsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val text = remember {
+        OTHER_CREDITS + runCatching { context.assets.open("lpc_credits.txt").bufferedReader().use { it.readText() } }.getOrDefault("")
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Panel(padding = 10.dp) {
+            Label("CREDITS", pixel(22.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, outline = Palette.Ink)
+            Spacer(Modifier.height(8.dp))
+            Inset(Modifier.fillMaxWidth().height(420.dp)) {
+                BodyText(text, Modifier.verticalScroll(rememberScrollState()), size = 12, color = Palette.Text)
+            }
+            Spacer(Modifier.height(10.dp))
+            PixelButton("CLOSE", onDismiss, Modifier.fillMaxWidth(), color = Palette.PanelHi, height = 46.dp)
         }
     }
 }

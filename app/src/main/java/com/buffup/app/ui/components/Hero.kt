@@ -8,8 +8,8 @@ import android.graphics.Rect
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -24,7 +24,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.buffup.app.game.HeroLook
 import com.buffup.app.ui.theme.Palette
 import kotlin.math.roundToInt
@@ -131,19 +133,26 @@ fun HeroSprite(look: HeroLook, modifier: Modifier = Modifier) {
     Canvas(modifier) { drawStripFrame(bitmap, 0) }
 }
 
+/** Size of every backdrop made by tools/scenes/build.py, and where its walking path is. */
+private const val SCENE_W = 384f
+private const val SCENE_H = 216f
+private const val SCENE_PATH_FROM_BOTTOM = 26f
+
 /**
- * A zone backdrop. It is cropped from the bottom so the ground and path are always visible;
- * content is laid out on top.
+ * A backdrop. It is cropped from the bottom so the ground is always visible. [content] gets
+ * the height of the walking path above the bottom edge: pad characters by it and they stand
+ * on the path whatever size the scene is drawn at.
  */
 @Composable
-fun Scene(art: String, modifier: Modifier = Modifier, dim: Float = 0f, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.clipToBounds()) {
+fun Scene(art: String, modifier: Modifier = Modifier, dim: Float = 0f, content: @Composable BoxScope.(ground: Dp) -> Unit) {
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val scale = maxOf(maxWidth.value / SCENE_W, maxHeight.value / SCENE_H)
         Image(
             artBitmap(art), contentDescription = null, modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter, filterQuality = FilterQuality.None,
         )
         if (dim > 0f) Canvas(Modifier.matchParentSize()) { drawRect(Color.Black.copy(alpha = dim)) }
-        content()
+        content((SCENE_PATH_FROM_BOTTOM * scale).dp)
     }
 }
 

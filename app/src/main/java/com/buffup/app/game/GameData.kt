@@ -14,7 +14,7 @@ object GameData {
     val zones = listOf(
         Zone(1, "Sluggard Meadow", "Where good intentions take a nap.", "zone_meadow"),
         Zone(2, "Cramp Caverns", "Dark, damp and full of excuses.", "zone_cavern"),
-        Zone(3, "Mount Burnout", "Only the consistent reach the top.", "zone_mountain"),
+        Zone(3, "Burnout Woods", "Only the consistent find the way out.", "zone_mountain"),
     )
 
     private data class Spec(

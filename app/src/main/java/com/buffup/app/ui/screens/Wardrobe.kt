@@ -40,7 +40,6 @@ import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Progression
-import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Progression.owns
 import com.buffup.app.game.Progression.wearing
 import com.buffup.app.game.Slot
@@ -86,14 +85,14 @@ fun WardrobeScreen(
     val shown = preview?.let { save.look.with(it) } ?: save.look
 
     Column(Modifier.fillMaxSize()) {
-        Scene(GameData.zones[save.nextStage().zone - 1].art, Modifier.fillMaxWidth().height(250.dp)) {
+        Scene("scene_town", Modifier.fillMaxWidth().height(270.dp)) { ground ->
             Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton("ic_back", "Back", onBack)
                 Spacer(Modifier.width(10.dp))
                 Label("WARDROBE", pixel(24.sp), Modifier.weight(1f), outline = Palette.Ink)
                 Counter("ic_coin", "${save.gold}", color = Palette.Gold)
             }
-            Box(Modifier.align(BiasAlignment(0f, PATH_BIAS + 0.08f)), Alignment.BottomCenter) {
+            Box(Modifier.align(BiasAlignment(0f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 90.dp, height = 14.dp).offset(y = 4.dp))
                 HeroActor(shown, Modifier.size(156.dp))
             }

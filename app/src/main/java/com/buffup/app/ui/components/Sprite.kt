@@ -44,7 +44,7 @@ private val ART = mapOf(
     "ex_pushup" to R.drawable.ex_pushup, "ex_squat" to R.drawable.ex_squat,
     "ex_situp" to R.drawable.ex_situp, "ex_jack" to R.drawable.ex_jack,
     "zone_meadow" to R.drawable.zone_meadow, "zone_cavern" to R.drawable.zone_cavern,
-    "zone_mountain" to R.drawable.zone_mountain,
+    "zone_mountain" to R.drawable.zone_mountain, "scene_town" to R.drawable.scene_town,
     "ic_coin" to R.drawable.ic_coin, "ic_heart" to R.drawable.ic_heart, "ic_star" to R.drawable.ic_star,
     "ic_star_off" to R.drawable.ic_star_off, "ic_flame" to R.drawable.ic_flame, "ic_bolt" to R.drawable.ic_bolt,
     "ic_sword" to R.drawable.ic_sword, "ic_trophy" to R.drawable.ic_trophy, "ic_skull" to R.drawable.ic_skull,

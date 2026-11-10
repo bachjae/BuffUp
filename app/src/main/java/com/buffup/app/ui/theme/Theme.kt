@@ -14,22 +14,22 @@ import androidx.compose.ui.unit.sp
 import com.buffup.app.R
 import com.buffup.app.game.Exercise
 
-/** Slate stone panels over a dark backdrop, with saturated accents for anything tappable. */
+/** Warm slate panels over a deep backdrop, with saturated accents for anything tappable. */
 object Palette {
-    val Bg = Color(0xFF262338)
-    val Panel = Color(0xFF4D4968)
-    val PanelHi = Color(0xFF6B6790)
-    val PanelLo = Color(0xFF38354D)
-    val Inset = Color(0xFF2A2740)
-    val Line = Color(0xFF6B6790)
-    val Ink = Color(0xFF17141F)
+    val Bg = Color(0xFF221C33)
+    val Panel = Color(0xFF55496F)
+    val PanelHi = Color(0xFF7A6C9A)
+    val PanelLo = Color(0xFF3B3251)
+    val Inset = Color(0xFF2A2240)
+    val Line = Color(0xFF7A6C9A)
+    val Ink = Color(0xFF1A1426)
     val Text = Color(0xFFFFFFFF)
-    val TextDim = Color(0xFFC0BBDA)
-    val Title = Color(0xFFD2B8FF)
-    val Lime = Color(0xFF5FCF6C)
-    val Red = Color(0xFFF0485E)
-    val Gold = Color(0xFFFFC83D)
-    val Cyan = Color(0xFF5CE1FF)
+    val TextDim = Color(0xFFCDC4E4)
+    val Title = Color(0xFFFFE08A)
+    val Lime = Color(0xFF4FC44F)
+    val Red = Color(0xFFEF4A5E)
+    val Gold = Color(0xFFFFB92E)
+    val Cyan = Color(0xFF4CC9F0)
     val Purple = Color(0xFF9B6BFF)
     val Orange = Color(0xFFFF8A3D)
 }
@@ -47,15 +47,12 @@ private fun variable(res: Int, weight: Int) = Font(
     variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
 
-val PixelFont = FontFamily(Font(R.font.jersey10))
+val DisplayFont = FontFamily(Font(R.font.lilita_one))
 val BodyFont = FontFamily(variable(R.font.nunito, 600), variable(R.font.nunito, 800))
 
-/**
- * Pixel lettering for titles, numbers and buttons. Jersey 10 runs small for its point size,
- * so it is scaled up to sit level with the body font.
- */
+/** Chunky rounded lettering for titles, numbers and buttons. Usually drawn with an outline. */
 fun pixel(size: TextUnit, color: Color = Palette.Text) =
-    TextStyle(fontFamily = PixelFont, fontSize = size * 1.3f, color = color, lineHeight = size * 1.3f)
+    TextStyle(fontFamily = DisplayFont, fontSize = size * 1.08f, color = color, lineHeight = size * 1.2f)
 
 /** Rounded, readable text for descriptions. */
 fun body(size: TextUnit = 14.sp, color: Color = Palette.TextDim, bold: Boolean = false) = TextStyle(

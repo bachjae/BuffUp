@@ -74,7 +74,7 @@ fun ResultScreen(
 
     Column(Modifier.fillMaxSize()) {
         // ---- The outcome, staged in the zone it happened in ----
-        Scene(zone.art, Modifier.fillMaxWidth().height(290.dp), dim = if (won) 0f else 0.45f) {
+        Scene(zone.art, Modifier.fillMaxWidth().height(300.dp), dim = if (won) 0f else 0.45f) { ground ->
             if (won) Sunburst(Color.White.copy(alpha = 0.16f), Modifier.matchParentSize())
             Column(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 10.dp),
@@ -86,12 +86,12 @@ fun ResultScreen(
                 )
                 if (!training && won && !stage!!.isDaily) Stars(summary.stars, size = 40.dp)
             }
-            Box(Modifier.align(BiasAlignment(if (training) 0f else -0.55f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
+            Box(Modifier.align(BiasAlignment(if (training) 0f else -0.55f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 76.dp, height = 12.dp).offset(y = 3.dp))
                 HeroActor(save.look, Modifier.size(128.dp), mood = if (won) Mood.CHEER else Mood.DOWN)
             }
             if (stage != null) {
-                Box(Modifier.align(BiasAlignment(0.6f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
+                Box(Modifier.align(BiasAlignment(0.6f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 70.dp, height = 12.dp).offset(y = 3.dp))
                     MonsterActor(stage.monster.art, Modifier.size(108.dp), flying = stage.monster.type == MonsterType.FLYING, dead = won)
                 }

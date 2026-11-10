@@ -69,7 +69,7 @@ fun AdventureScreen(save: GameSave, onStage: (Stage) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), state = listState) {
         GameData.zones.forEach { zone ->
             item(key = "zone${zone.id}") {
-                Scene(zone.art, Modifier.fillMaxWidth().height(150.dp), dim = 0.15f) {
+                Scene(zone.art, Modifier.fillMaxWidth().height(170.dp), dim = 0.15f) { _ ->
                     Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                         Tag("ZONE ${zone.id}", Palette.Purple)
                         Label(zone.name, pixel(26.sp), outline = Palette.Ink)
@@ -185,7 +185,7 @@ fun StageDialog(save: GameSave, stage: Stage, onDismiss: () -> Unit, onFight: (E
     var exercise by remember { mutableStateOf(m.weakness) }
     Dialog(onDismissRequest = onDismiss) {
         Panel(border = if (stage.isBoss) Palette.Red else Palette.Ink, padding = 10.dp) {
-            Scene(GameData.zones[stage.zone - 1].art, Modifier.fillMaxWidth().height(150.dp).pixelBox(Palette.Ink, bevel = false).padding(3.dp)) {
+            Scene(GameData.zones[stage.zone - 1].art, Modifier.fillMaxWidth().height(170.dp).pixelBox(Palette.Ink, bevel = false).padding(3.dp)) { ground ->
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tag(
                         when { stage.isDaily -> "DAILY BOSS"; stage.isBoss -> "BOSS"; else -> "STAGE ${stage.id}" },
@@ -194,11 +194,11 @@ fun StageDialog(save: GameSave, stage: Stage, onDismiss: () -> Unit, onFight: (E
                     Spacer(Modifier.weight(1f))
                     if (!stage.isDaily) Stars(save.stageStars[stage.id] ?: 0)
                 }
-                Box(Modifier.align(BiasAlignment(-0.6f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
+                Box(Modifier.align(BiasAlignment(-0.6f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 44.dp, height = 8.dp))
                     HeroActor(save.look, Modifier.size(72.dp))
                 }
-                Box(Modifier.align(BiasAlignment(0.55f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
+                Box(Modifier.align(BiasAlignment(0.55f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 60.dp, height = 8.dp))
                     MonsterActor(m.art, Modifier.size(if (stage.isBoss) 104.dp else 88.dp), flying = m.type == MonsterType.FLYING)
                 }
