@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.Role
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.HeroLook
+import com.buffup.app.ui.components.Mood
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.HeroSprite
 import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.components.BodyText
@@ -75,7 +77,7 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
         ) {
             when (step) {
                 0 -> {
-                    HeroSprite(look, Modifier.size(192.dp), bob = true)
+                    HeroActor(look, Modifier.size(192.dp), mood = Mood.CHEER)
                     Spacer(Modifier.height(4.dp))
                     Label("BUFFUP", pixel(56.sp, Palette.Gold), outline = Palette.Ink)
                     Spacer(Modifier.height(12.dp))
@@ -119,7 +121,7 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
                             ) {
                                 Box(
                                     Modifier.size(132.dp).pixelBox(Palette.Inset, border = if (body == i) Palette.Lime else Palette.Ink).padding(8.dp),
-                                ) { HeroSprite(HeroLook(body = i, hair = i), Modifier.fillMaxSize(), bob = body == i) }
+                                ) { HeroActor(HeroLook(body = i, hair = i), Modifier.fillMaxSize(), mood = if (body == i) Mood.CHEER else Mood.IDLE) }
                                 Label(GameData.bodyNames[i].uppercase(), pixel(14.sp, if (body == i) Palette.Lime else Palette.Text), Modifier.padding(top = 4.dp), outline = Palette.Ink)
                             }
                         }

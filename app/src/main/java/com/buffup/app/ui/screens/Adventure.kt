@@ -40,6 +40,8 @@ import com.buffup.app.game.Progression.isUnlocked
 import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Progression.statLevel
 import com.buffup.app.game.Stage
+import com.buffup.app.ui.components.MonsterActor
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.GroundShadow
 import com.buffup.app.ui.components.HeroSprite
@@ -139,7 +141,7 @@ private fun StageNode(
                     if (!unlocked) Sprite("ic_lock", Modifier.size(28.dp), tint = Palette.TextDim)
                 }
                 if (unlocked) Sprite(stage.monster.type.art, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).size(24.dp))
-                if (isCurrent) HeroSprite(save.look, Modifier.align(Alignment.CenterStart).offset(x = (-50).dp).size(64.dp), bob = true)
+                if (isCurrent) HeroActor(save.look, Modifier.align(Alignment.CenterStart).offset(x = (-50).dp).size(64.dp))
             }
             Spacer(Modifier.height(4.dp))
             Label(
@@ -194,11 +196,11 @@ fun StageDialog(save: GameSave, stage: Stage, onDismiss: () -> Unit, onFight: (E
                 }
                 Box(Modifier.align(BiasAlignment(-0.6f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 44.dp, height = 8.dp))
-                    HeroSprite(save.look, Modifier.size(72.dp))
+                    HeroActor(save.look, Modifier.size(72.dp))
                 }
                 Box(Modifier.align(BiasAlignment(0.55f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 60.dp, height = 8.dp))
-                    Sprite(m.art, Modifier.size(if (stage.isBoss) 104.dp else 88.dp))
+                    MonsterActor(m.art, Modifier.size(if (stage.isBoss) 104.dp else 88.dp), flying = m.type == MonsterType.FLYING)
                 }
             }
             Spacer(Modifier.height(8.dp))

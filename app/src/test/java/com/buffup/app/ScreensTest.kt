@@ -4,6 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import com.buffup.app.ui.components.Mood
+import com.buffup.app.ui.components.MonsterActor
+import com.buffup.app.ui.components.HeroActor
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -118,4 +129,40 @@ class ScreensTest {
     @Test fun battleLostTracking() = battle("battle_no_tracking", fighting(), tracking = false)
     @Test fun battlePaused() = battle("battle_paused", fighting().paused())
     @Test fun training() = battle("battle_training", BattleState(BattleConfig.from(save.first, null)).tick(5000, true).rep(Exercise.SQUAT, false))
+
+    /** Steps the clock by hand and captures each pose, to prove the actors really move. */
+    @Test fun animations() {
+        var key by mutableIntStateOf(0)
+        var dead by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            BuffUpTheme {
+                Column(Modifier.fillMaxSize().background(Palette.Panel)) {
+                    Row {
+                        HeroActor(save.first.look, Modifier.size(100.dp))
+                        HeroActor(save.first.look, Modifier.size(100.dp), mood = Mood.CHEER)
+                        HeroActor(save.first.look, Modifier.size(100.dp), attackKey = key)
+                        HeroActor(save.first.look, Modifier.size(100.dp), hurtKey = key)
+                    }
+                    Row {
+                        MonsterActor("m_slime", Modifier.size(100.dp))
+                        MonsterActor("m_bat", Modifier.size(100.dp), flying = true)
+                        MonsterActor("m_crab", Modifier.size(100.dp), hitKey = key)
+                        MonsterActor("m_golem", Modifier.size(100.dp), attackKey = key, dead = dead)
+                    }
+                    HeroActor(save.first.look, Modifier.size(100.dp), mood = Mood.DOWN)
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        captureScreenRoboImage("build/screens/anim_0.png")
+        key = 1
+        listOf(90, 90, 120, 400).forEachIndexed { i, ms ->
+            compose.mainClock.advanceTimeBy(ms.toLong())
+            captureScreenRoboImage("build/screens/anim_${i + 1}.png")
+        }
+        dead = true
+        compose.mainClock.advanceTimeBy(600)
+        captureScreenRoboImage("build/screens/anim_5.png")
+    }
 }

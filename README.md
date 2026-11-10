@@ -54,6 +54,7 @@ Some monsters also have traits:
   gold, some drop from bosses, some unlock by level. Weapons carry a small perk.
 - **Daily quests**, day **streaks**, and a **relic shop** with permanent upgrades
 - **Free training** against a dummy when you just want reps
+- **Animated** hero and monsters: they breathe, blink, lunge, recoil, celebrate and fall
 - **Voice coach** that calls out reps, type changes and warnings, so you never need to look
 
 Video is analysed on the phone and never recorded or uploaded.

@@ -43,6 +43,7 @@ import com.buffup.app.game.Progression.maxHp
 import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Progression.statLevel
 import com.buffup.app.game.Relic
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
 import com.buffup.app.ui.components.GroundShadow
@@ -84,7 +85,7 @@ fun HeroScreen(
             }
             Box(Modifier.align(BiasAlignment(-0.5f, PATH_BIAS + 0.08f)), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 84.dp, height = 14.dp).offset(y = 4.dp))
-                HeroSprite(save.look, Modifier.size(144.dp), bob = true)
+                HeroActor(save.look, Modifier.size(144.dp))
             }
             Column(Modifier.align(BiasAlignment(0.8f, 0.55f)).width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label(save.heroName, pixel(24.sp), maxLines = 1, outline = Palette.Ink)

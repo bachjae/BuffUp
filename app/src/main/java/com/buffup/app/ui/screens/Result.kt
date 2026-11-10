@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -32,10 +31,14 @@ import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.HeroLook
+import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
 import com.buffup.app.game.RewardSummary
 import com.buffup.app.game.Slot
 import com.buffup.app.game.Stage
+import com.buffup.app.ui.components.Mood
+import com.buffup.app.ui.components.MonsterActor
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.GroundShadow
 import com.buffup.app.ui.components.HeroSprite
@@ -85,12 +88,12 @@ fun ResultScreen(
             }
             Box(Modifier.align(BiasAlignment(if (training) 0f else -0.55f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 76.dp, height = 12.dp).offset(y = 3.dp))
-                HeroSprite(save.look, Modifier.size(128.dp), bob = won)
+                HeroActor(save.look, Modifier.size(128.dp), mood = if (won) Mood.CHEER else Mood.DOWN)
             }
             if (stage != null) {
                 Box(Modifier.align(BiasAlignment(0.6f, PATH_BIAS + 0.1f)), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 70.dp, height = 12.dp).offset(y = 3.dp))
-                    Sprite(stage.monster.art, Modifier.size(108.dp).alpha(if (won) 0.4f else 1f), frame = if (won) 0 else null)
+                    MonsterActor(stage.monster.art, Modifier.size(108.dp), flying = stage.monster.type == MonsterType.FLYING, dead = won)
                 }
             }
         }

@@ -40,6 +40,8 @@ import com.buffup.app.game.Progression.questProgress
 import com.buffup.app.game.Progression.statLevel
 import com.buffup.app.game.Quest
 import com.buffup.app.game.Stage
+import com.buffup.app.ui.components.MonsterActor
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
 import com.buffup.app.ui.components.GroundShadow
@@ -85,7 +87,7 @@ fun HomeScreen(
             }
             Box(Modifier.align(BiasAlignment(-0.62f, PATH_BIAS)), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 70.dp, height = 14.dp).offset(y = 4.dp))
-                HeroSprite(save.look, Modifier.size(120.dp), bob = true)
+                HeroActor(save.look, Modifier.size(120.dp))
             }
             val big = if (stage.isBoss) 132.dp else 108.dp
             Column(
@@ -95,7 +97,7 @@ fun HomeScreen(
                 TypeBadge(stage.monster.type)
                 Box(contentAlignment = Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = big * 0.7f, height = 14.dp).offset(y = 2.dp))
-                    Sprite(stage.monster.art, Modifier.size(big))
+                    MonsterActor(stage.monster.art, Modifier.size(big), flying = stage.monster.type == MonsterType.FLYING)
                 }
             }
         }

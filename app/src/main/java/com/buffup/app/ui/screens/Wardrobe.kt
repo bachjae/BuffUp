@@ -45,6 +45,7 @@ import com.buffup.app.game.Progression.owns
 import com.buffup.app.game.Progression.wearing
 import com.buffup.app.game.Slot
 import com.buffup.app.game.Unlock
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
 import com.buffup.app.ui.components.GroundShadow
@@ -94,7 +95,7 @@ fun WardrobeScreen(
             }
             Box(Modifier.align(BiasAlignment(0f, PATH_BIAS + 0.08f)), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 90.dp, height = 14.dp).offset(y = 4.dp))
-                HeroSprite(shown, Modifier.size(156.dp), bob = true)
+                HeroActor(shown, Modifier.size(156.dp))
             }
         }
         Row(Modifier.fillMaxWidth().background(Palette.Ink).padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -142,7 +143,7 @@ fun WardrobeScreen(
                             locked = !owned,
                             caption = item.name,
                             onClick = { if (owned) { preview = null; onWear(item) } else preview = item },
-                        ) { HeroSprite(save.look.with(item), Modifier.fillMaxSize(), tint = if (owned) null else null) }
+                        ) { HeroSprite(save.look.with(item), Modifier.fillMaxSize()) }
                     }
                     val focus = preview ?: items.firstOrNull { save.wearing(it) }
                     if (focus != null) ItemCard(save, focus, onBuy = { onBuy(focus); preview = null })

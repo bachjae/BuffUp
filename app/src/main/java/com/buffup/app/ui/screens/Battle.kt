@@ -10,7 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,12 +57,15 @@ import com.buffup.app.game.BattleState
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.HeroLook
+import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Stage
 import com.buffup.app.pose.CameraFeed
 import com.buffup.app.pose.RepCounter
 import com.buffup.app.pose.SkeletonOverlay
 import com.buffup.app.ui.components.BodyText
-import com.buffup.app.ui.components.HeroSprite
+import com.buffup.app.ui.components.HeroActor
+import com.buffup.app.ui.components.MonsterActor
+import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Label
@@ -77,7 +79,6 @@ import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
-import kotlin.math.sin
 
 @Composable
 fun BattleScreen(
@@ -262,7 +263,16 @@ fun BattleHud(
                     PixelButton("FINISH TRAINING", onEnd, Modifier.fillMaxWidth(), height = 44.dp, fontSize = 18)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        HeroSprite(look, Modifier.size(44.dp))
+                        HeroActor(
+                            look, Modifier.size(52.dp),
+                            attackKey = state.lastHit?.seq ?: 0,
+                            hurtKey = state.monsterAttacks,
+                            mood = when (state.phase) {
+                                BattlePhase.WON -> Mood.CHEER
+                                BattlePhase.LOST -> Mood.DOWN
+                                else -> Mood.IDLE
+                            },
+                        )
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             StatBar(state.heroHpFraction, Palette.Lime, Modifier.fillMaxWidth(), height = 22.dp) {
@@ -380,21 +390,15 @@ private fun Scrim(content: @Composable () -> Unit) {
 private fun MonsterPanel(state: BattleState, modifier: Modifier) {
     val monster = state.config.monster
     val training = state.config.training
-    // Recoil and white flash each time a rep lands.
-    val recoil = remember { Animatable(0f) }
-    LaunchedEffect(state.lastHit?.seq) {
-        if (state.lastHit != null) {
-            recoil.snapTo(1f)
-            recoil.animateTo(0f, tween(260, easing = LinearEasing))
-        }
-    }
     Panel(modifier, border = if (state.enraged) Palette.Red else Palette.Ink, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(64.dp).pixelBox(Palette.Inset, bevel = false, px = 2.dp), Alignment.Center) {
-                Sprite(
-                    monster.art,
-                    Modifier.size(56.dp).offset(x = (sin(recoil.value * 18f) * 6 * recoil.value).dp),
-                    tint = if (recoil.value > 0.6f) Color.White else null,
+                MonsterActor(
+                    monster.art, Modifier.size(56.dp),
+                    flying = !training && state.type == MonsterType.FLYING,
+                    hitKey = state.lastHit?.seq ?: 0,
+                    attackKey = state.monsterAttacks,
+                    dead = state.phase == BattlePhase.WON,
                 )
             }
             Spacer(Modifier.width(8.dp))

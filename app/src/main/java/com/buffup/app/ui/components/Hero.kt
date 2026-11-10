@@ -3,17 +3,11 @@ package com.buffup.app.ui.components
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,7 +30,7 @@ import kotlin.math.roundToInt
  * Builds the hero from layers of the parts atlas (see tools/sprites/hero_parts.py for the
  * row layout) and outlines the result, so any combination of parts gets one clean border.
  */
-private object HeroPainter {
+internal object HeroPainter {
     const val TILE = 24
     private const val ROW_BODY = 0
     private const val ROW_HAIR = 1
@@ -48,9 +42,11 @@ private object HeroPainter {
 
     private var atlas: IntArray? = null
     private var atlasWidth = 0
-    private val cache = HashMap<HeroLook, ImageBitmap>()
+    private const val ACCESSORY_SHADES = 3
+    private val cache = HashMap<Pair<HeroLook, Boolean>, ImageBitmap>()
 
-    fun render(res: Resources, look: HeroLook): ImageBitmap = cache.getOrPut(look) {
+    /** [blink] closes the eyes, for the idle animation and for a knocked-out hero. */
+    fun render(res: Resources, look: HeroLook, blink: Boolean = false): ImageBitmap = cache.getOrPut(look to blink) {
         val src = atlas ?: BitmapFactory.decodeResource(
             res, R.drawable.hero_parts, BitmapFactory.Options().apply { inScaled = false },
         ).let { bmp ->
@@ -66,6 +62,12 @@ private object HeroPainter {
             }
         }
         layer(ROW_BODY, look.body * HeroLook.SKINS + look.skin)
+        if (blink && look.accessory != ACCESSORY_SHADES) {
+            // Eyes are the same two pixels on every body: lid the top one with the skin beside it.
+            val lid = out[7 * TILE + 11]
+            out[7 * TILE + 10] = lid
+            out[7 * TILE + 13] = lid
+        }
         layer(ROW_OUTFIT + look.body, look.outfit)
         if (look.hair < DRAWN_HAIR_STYLES) layer(ROW_HAIR + look.hair, look.hairColor)
         layer(ROW_ACCESSORY, look.accessory)
@@ -82,27 +84,17 @@ private object HeroPainter {
     }
 }
 
-/** The player's hero as currently dressed. [bob] makes it bounce on the spot. */
+/** The hero as currently dressed, standing still. Use [HeroActor] wherever it should move. */
 @Composable
-fun HeroSprite(look: HeroLook, modifier: Modifier = Modifier, bob: Boolean = false, tint: Color? = null) {
+fun HeroSprite(look: HeroLook, modifier: Modifier = Modifier) {
     val res = LocalContext.current.resources
     val bitmap = remember(look) { HeroPainter.render(res, look) }
-    val lift = if (bob) {
-        val t by rememberInfiniteTransition(label = "bob").animateFloat(
-            0f, 1f,
-            infiniteRepeatable(keyframes { durationMillis = 900; 0f at 0; 0f at 449; 1f at 450; 1f at 900 }, RepeatMode.Restart),
-            label = "lift",
-        )
-        t
-    } else 0f
     Canvas(modifier) {
         val side = min(size.width, size.height)
-        val unit = side / HeroPainter.TILE
         drawImage(
             image = bitmap,
-            dstOffset = IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2 - lift * unit).roundToInt()),
+            dstOffset = IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2).roundToInt()),
             dstSize = IntSize(side.roundToInt(), side.roundToInt()),
-            colorFilter = tint?.let { androidx.compose.ui.graphics.ColorFilter.tint(it, androidx.compose.ui.graphics.BlendMode.SrcIn) },
             filterQuality = FilterQuality.None,
         )
     }
