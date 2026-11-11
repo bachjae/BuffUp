@@ -119,7 +119,8 @@ Requires JDK 17+ and the Android SDK (platform 37).
 ./gradlew testDebugUnitTest -Pscreens   # also writes screen renders to app/build/screens
 ```
 
-To publish a release, push a `v*` tag or run the **Release** workflow with a tag name.
+To publish a release, push a `v*` tag or run the **Release** workflow with a tag name. If
+`docs/releases/<tag>.md` exists it becomes the release notes.
 
 Builds are signed with `keystore/buffup-shared.jks`, a key that is public on purpose so
 sideloaded builds can update each other. Swap in a private key before shipping to a store.
