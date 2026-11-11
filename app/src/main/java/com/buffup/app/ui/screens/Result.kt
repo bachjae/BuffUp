@@ -93,7 +93,7 @@ fun ResultScreen(
                         "${result.kills} MONSTERS DOWN" + if (summary.newRecord) "  ·  NEW BEST!" else "  ·  BEST ${save.bestGauntlet}",
                         pixel(16.sp, if (summary.newRecord) Palette.Lime else Palette.Text), maxLines = 1, outline = Palette.Ink,
                     )
-                    !training && won && stage?.isStory == true -> Stars(summary.stars, size = 34.dp)
+                    !training && won && stage.isStory -> Stars(summary.stars, size = 34.dp)
                     !training && !won -> Label(
                         "${result.kills} OF ${result.waves} MONSTERS DOWN", pixel(15.sp), maxLines = 1, outline = Palette.Ink,
                     )

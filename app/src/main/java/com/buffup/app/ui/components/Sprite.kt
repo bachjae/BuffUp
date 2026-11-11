@@ -17,8 +17,8 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.buffup.app.R
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /** Game code refers to art by name so it stays free of Android resources. */
 private val ART = mapOf(

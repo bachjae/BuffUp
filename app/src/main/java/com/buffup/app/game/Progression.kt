@@ -247,7 +247,7 @@ object Progression {
         val daily = stage?.isDaily == true
         val wonStage = stage != null && !gauntlet && result.won
         // The daily boss pays once per day and never counts as a map stage.
-        val firstClear = wonStage && if (daily) !save.dailyBossDone(today) else (save.stageStars[stage!!.id] ?: 0) == 0
+        val firstClear = wonStage && if (daily) !save.dailyBossDone(today) else (save.stageStars[stage.id] ?: 0) == 0
 
         // Work done, in sets: the same effort earns the same reward whatever the hero's fitness.
         val effort = result.reps.entries.sumOf { (ex, n) -> (n / save.capacity(ex)).toDouble() }.toFloat()
@@ -259,7 +259,7 @@ object Progression {
         when {
             wonStage -> {
                 stars = starsFor(result.heroHpFraction)
-                xpGain += stage!!.xpReward
+                xpGain += stage.xpReward
                 goldGain = when {
                     daily -> if (firstClear) stage.goldReward else 0
                     else -> stage.goldReward * if (firstClear) 2 else 1
@@ -267,7 +267,7 @@ object Progression {
             }
             gauntlet -> {
                 xpGain += result.kills * 6
-                goldGain = result.kills * (8 + stage!!.level / 4)
+                goldGain = result.kills * (8 + stage.level / 4)
             }
             stage == null -> goldGain = (effort * 4).roundToInt()
         }
@@ -316,7 +316,7 @@ object Progression {
         )
 
         val newStars = if (wonStage && !daily) {
-            save.stageStars + (stage!!.id to maxOf(save.stageStars[stage.id] ?: 0, stars))
+            save.stageStars + (stage.id to maxOf(save.stageStars[stage.id] ?: 0, stars))
         } else save.stageStars
         val newRecord = gauntlet && result.kills > save.bestGauntlet
         val rating = save.ratingAfter(result, stars)

@@ -68,8 +68,8 @@ import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
-import kotlinx.coroutines.delay
 import kotlin.math.ceil
+import kotlinx.coroutines.delay
 
 @Composable
 fun BattleScreen(

@@ -1,6 +1,5 @@
 package com.buffup.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,10 +30,9 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.buffup.app.game.Difficulty
 import com.buffup.app.game.Difficulty.repDamage
 import com.buffup.app.game.Difficulty.tested
@@ -42,21 +40,20 @@ import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.Progression
-import com.buffup.app.game.Progression.statCap
-import com.buffup.app.game.Progression.statCapped
 import com.buffup.app.game.Progression.currentStreak
 import com.buffup.app.game.Progression.level
 import com.buffup.app.game.Progression.maxHp
+import com.buffup.app.game.Progression.statCap
+import com.buffup.app.game.Progression.statCapped
 import com.buffup.app.game.Progression.statLevel
 import com.buffup.app.game.Relic
-import com.buffup.app.ui.components.HeroActor
-import com.buffup.app.ui.components.Inset
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
 import com.buffup.app.ui.components.DialogTitle
 import com.buffup.app.ui.components.Divider
 import com.buffup.app.ui.components.GroundShadow
-import com.buffup.app.ui.components.HeroSprite
+import com.buffup.app.ui.components.HeroActor
+import com.buffup.app.ui.components.Inset
 import com.buffup.app.ui.components.Label
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
@@ -286,7 +283,7 @@ private fun FitnessCard(save: GameSave, actions: GameActions) {
     }
 }
 
-private const val OTHER_CREDITS = """Backdrops: Gothicvania Town, Warped Caves, Mountain at Dusk and Forest Background by Ansimuz, CC0 (opengameart.org).
+private const val OTHER_CREDITS = """Backdrops: Gothicvania Town, Gothicvania Church, Warped Caves, Mountain at Dusk, Forest Background, Magic Cliffs and Industrial Parallax Background by Ansimuz, CC0 (opengameart.org).
 Relic icons: generated with a port of ZzSprite by Frank Force, MIT.
 Fonts: Lilita One and Nunito, SIL Open Font License.
 

@@ -44,10 +44,10 @@ import com.buffup.app.game.Progression.owns
 import com.buffup.app.game.Progression.wearing
 import com.buffup.app.game.Slot
 import com.buffup.app.game.Unlock
-import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
 import com.buffup.app.ui.components.GroundShadow
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.HeroSprite
 import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Label

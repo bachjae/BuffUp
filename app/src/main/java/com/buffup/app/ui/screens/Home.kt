@@ -64,7 +64,6 @@ import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Scene
 import com.buffup.app.ui.components.Sprite
-import com.buffup.app.ui.components.Stars
 import com.buffup.app.ui.components.StatBar
 import com.buffup.app.ui.components.Tag
 import com.buffup.app.ui.components.pixelBox
