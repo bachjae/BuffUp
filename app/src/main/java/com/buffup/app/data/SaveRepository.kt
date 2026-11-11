@@ -13,7 +13,7 @@ private val Context.dataStore by preferencesDataStore("buffup")
 /** Stores the whole save as one JSON string. It is small, and one key keeps writes atomic. */
 class SaveRepository(private val context: Context) {
     private val key = stringPreferencesKey("save")
-    private val json = Json { ignoreUnknownKeys = true; allowStructuredMapKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; allowStructuredMapKeys = true; coerceInputValues = true }
 
     suspend fun load(): GameSave {
         val raw = context.dataStore.data.first()[key] ?: return GameSave()

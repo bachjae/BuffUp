@@ -11,7 +11,7 @@ Only the files named in the tables below are fetched. Output:
   - drawable-nodpi/mob_*.png   that monster standing still, for lists and map tiles
   - assets/lpc_credits.txt   the authors and licences of every sheet used
 
-Every strip holds the same FRAMES 128px frames: stand, walk, slash, spellcast, hurt.
+Every strip holds the same FRAMES 160px frames: stand, walk, slash, spellcast, hurt.
 """
 import csv
 import io
@@ -79,7 +79,8 @@ class Layer:
         img = Image.open(os.path.join(REPO, found[0])).convert("RGBA")
         # A sheet with one file per colour is already tinted; a single base sheet is recoloured.
         if self.material and self.to and found[0].endswith(f"/{anim}.png"):
-            img = recolor(img, self.material, self.base, self.to)
+            base = detect_base(img, self.material) if self.base == "auto" else self.base
+            img = recolor(img, self.material, base, self.to)
         return img
 
     def oversize_sheet(self):
@@ -88,6 +89,19 @@ class Layer:
         found = sorted(f for f in FILES if f.startswith(f"spritesheets/{self.oversize}/") and f.endswith(".png")
                        and f.count("/") == self.oversize.count("/") + 2)
         return Image.open(os.path.join(REPO, found[0])).convert("RGBA") if found else None
+
+
+def hex_rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def detect_base(img, material):
+    """The palette a sheet was drawn in: creature heads do not all start from the same skin."""
+    counts = {}
+    for count, (r, g, b, a) in img.getcolors(img.width * img.height):
+        if a:
+            counts[(r, g, b)] = counts.get((r, g, b), 0) + count
+    return max(PALETTES[material], key=lambda name: sum(counts.get(hex_rgb(c), 0) for c in PALETTES[material][name]))
 
 
 def recolor(img, material, base, to):
@@ -182,17 +196,23 @@ HATS = [
     [cloth("hat/magic/wizard/base/adult", "purple")],
 ]
 
-# (front layers, behind layers)
+# (front layers, behind layers). A sheet in a sub-folder such as universal_behind is still named
+# after the weapon, so those layers say which file to pick with `variant`.
+def big(kind, name, behind):
+    return ([Layer(f"weapon/{kind}/{name}", oversize=f"weapon/{kind}/{name}/attack_slash")],
+            [Layer(f"weapon/{kind}/{name}/{behind}", variant=name, oversize=f"weapon/{kind}/{name}/attack_slash/behind")])
+
+
 WEAPONS = [
     ([], []),
     ([Layer("weapon/sword/dagger", variant="dagger")], [Layer("weapon/sword/dagger/behind", variant="dagger")]),
-    ([Layer("weapon/sword/longsword", oversize="weapon/sword/longsword/attack_slash")],
-     [Layer("weapon/sword/longsword/universal_behind", oversize="weapon/sword/longsword/attack_slash/behind")]),
-    ([Layer("weapon/blunt/waraxe", oversize="weapon/blunt/waraxe/attack_slash")],
-     [Layer("weapon/blunt/waraxe/behind", oversize="weapon/blunt/waraxe/attack_slash/behind")]),
-    ([Layer("weapon/blunt/mace", oversize="weapon/blunt/mace/attack_slash")],
-     [Layer("weapon/blunt/mace/universal_behind", oversize="weapon/blunt/mace/attack_slash/behind")]),
+    big("sword", "longsword", "universal_behind"),
+    big("blunt", "waraxe", "behind"),
+    big("blunt", "mace", "universal_behind"),
     ([Layer("weapon/magic/simple/foreground", variant="simple")], [Layer("weapon/magic/simple/background", variant="simple")]),
+    big("polearm", "scythe", "universal_behind"),
+    big("blunt", "flail", "behind"),
+    big("sword", "saber", "universal_behind"),
 ]
 
 
@@ -219,7 +239,7 @@ def hero_layers():
 
 # ---- Monsters --------------------------------------------------------------------------------
 
-def creature(head, skin, body="male", head_base=None, wings=None, extra=()):
+def creature(head, skin, body="male", wings=None, extra=()):
     legs = LEGS.get(body, "male")
     layers = []
     if wings:
@@ -227,7 +247,7 @@ def creature(head, skin, body="male", head_base=None, wings=None, extra=()):
     if body == "skeleton":
         layers += [Layer("body/bodies/skeleton"), Layer(f"head/heads/{head}")]
     else:
-        layers += [Layer(f"body/bodies/{body}", "body", skin), Layer(f"head/heads/{head}", "body", skin, base=head_base)]
+        layers += [Layer(f"body/bodies/{body}", "body", skin), Layer(f"head/heads/{head}", "body", skin, base="auto")]
     layers += [x(body, legs) if callable(x) else x for x in extra]
     if wings:
         layers.append(Layer(f"body/wings/{wings[0]}/fg", variant=wings[1]))
@@ -251,24 +271,48 @@ shirt = lambda color: (lambda b, l: cloth(f"torso/clothes/longsleeve/longsleeve/
 plate = lambda m: (lambda b, l: metal(f"torso/armour/plate/{b}", m))
 leather = lambda b, l: Layer(f"torso/armour/leather/{b}", "cloth", "leather")
 
+robe = lambda color: (lambda b, l: cloth(f"torso/clothes/longsleeve/longsleeve2/{b}", color))
+hood = lambda color: cloth("hat/cloth/hood/adult", color)
+
 MOBS = {
-    "mob_goblin": armed(creature("goblin/adult", "green", head_base="green", extra=[shorts("brown")]), 1),
-    "mob_imp": creature("goblin/adult", "lavender", head_base="green", wings=("bat/adult", "purple"), extra=[shorts("black")]),
-    "mob_boar": armed(creature("boarman/adult", "fur_brown", head_base="fur_brown", extra=[pants("walnut"), leather]), 4),
-    "mob_rat": armed(creature("rat/adult", "fur_grey", head_base="fur_grey", extra=[shorts("maroon"), vest("tan")]), 1),
-    "mob_troll": armed(creature("troll/adult", "pale_green", head_base="green", extra=[shorts("brown")]), 4),
+    "mob_goblin": armed(creature("goblin/adult", "green", extra=[shorts("brown")]), 1),
+    "mob_imp": creature("goblin/adult", "lavender", wings=("bat/adult", "purple"), extra=[shorts("black")]),
+    "mob_boar": armed(creature("boarman/adult", "fur_brown", extra=[pants("walnut"), leather]), 4),
+    "mob_rat": armed(creature("rat/adult", "fur_grey", extra=[shorts("maroon"), vest("tan")]), 1),
+    "mob_troll": armed(creature("troll/adult", "pale_green", extra=[shorts("brown")]), 4),
     "mob_vampire": creature("vampire/adult", "light", wings=("bat/adult", "black"), extra=[pants("black"), shirt("maroon")]),
-    "mob_zombie": creature("zombie/adult", "zombie_green", head_base="zombie_green", extra=[pants("slate"), vest("gray")]),
+    "mob_zombie": creature("zombie/adult", "zombie_green", extra=[pants("slate"), vest("gray")]),
     "mob_skeleton": armed(creature("skeleton/adult", None, body="skeleton"), 2),
     "mob_pig": armed(creature("pig/adult", "light", extra=[pants("blue"), vest("white")]), 4),
-    "mob_minotaur": armed(creature("minotaur/male", "fur_copper", head_base="fur_brown", extra=[shorts("maroon"), plate("bronze")]), 3),
-    "mob_drake": armed(creature("lizard/male", "blue", head_base="green", wings=("lizard/adult", "blue"), extra=[shorts("navy")]), 2),
-    "mob_orc": armed(creature("orc/male", "dark_green", head_base="green", extra=[pants("brown"), plate("iron")]), 3),
-    "mob_franken": creature("frankenstein/adult", "zombie", head_base="zombie_green", extra=[pants("charcoal"), shirt("gray")]),
-    "mob_reaper": armed(creature("skeleton/adult", None, body="skeleton", extra=[cloth("hat/cloth/hood/adult", "black")]), 2),
-    "mob_titan": armed(creature("wolf/male", "fur_white", head_base="fur_brown", wings=("feathered/adult", "white"),
+    "mob_minotaur": armed(creature("minotaur/male", "fur_copper", extra=[shorts("maroon"), plate("bronze")]), 3),
+    "mob_drake": armed(creature("lizard/male", "blue", wings=("lizard/alt/adult", "blue"), extra=[shorts("navy")]), 2),
+    "mob_orc": armed(creature("orc/male", "dark_green", extra=[pants("brown"), plate("iron")]), 3),
+    "mob_franken": creature("frankenstein/adult", "zombie", extra=[pants("charcoal"), shirt("gray")]),
+    "mob_reaper": armed(creature("skeleton/adult", None, body="skeleton", extra=[cloth("hat/cloth/hood/adult", "black")]), 6),
+    "mob_titan": armed(creature("wolf/male", "fur_white", wings=("feathered/adult", "white"),
                                 extra=[pants("navy"), plate("gold")]), 3),
     "mob_dummy": creature("jack/adult", "light", extra=[pants("brown"), shirt("orange")]),
+
+    "mob_sheep": creature("sheep/adult", "fur_white", extra=[shorts("sky"), vest("white")]),
+    "mob_rabbit": armed(creature("rabbit/adult", "fur_tan", extra=[shorts("green"), vest("yellow")]), 1),
+    "mob_mouse": creature("mouse/adult", "fur_grey", extra=[pants("tan"), shirt("red")]),
+    "mob_lizard": armed(creature("lizard/male", "bright_green", extra=[shorts("orange"), vest("yellow")]), 8),
+    "mob_wolf": armed(creature("wolf/male", "fur_grey", extra=[pants("charcoal"), leather]), 3),
+    "mob_alien": creature("alien/adult", "bright_green", extra=[pants("purple"), shirt("lavender")]),
+    "mob_moth": creature("mouse/adult", "fur_tan", wings=("monarch/base", "amber"), extra=[shorts("brown")]),
+    "mob_sprite": creature("goblin/adult", "blue", wings=("pixie/solid", "pink"), extra=[shorts("pink"), vest("pink")]),
+    "mob_wasp": creature("alien/adult", "amber", wings=("dragonfly/solid", "light"), extra=[shorts("black"), vest("yellow")]),
+    "mob_shaman": armed(creature("goblin/adult", "dark_green", extra=[pants("purple"), robe("purple"), hood("purple")]), 5),
+    "mob_knight": armed(creature("skeleton/adult", None, body="skeleton", extra=[
+        lambda b, l: metal("legs/armour/plate/male", "iron"), lambda b, l: metal("torso/armour/plate/male", "iron")]), 7),
+    "mob_ogre": armed(creature("orc/male", "taupe", extra=[shorts("maroon"), vest("brown")]), 7),
+    "mob_ghoul": creature("zombie/adult", "zombie", extra=[shorts("charcoal")]),
+    "mob_bat": creature("rat/adult", "fur_black", wings=("bat/adult", "black"), extra=[shorts("black")]),
+    "mob_warthog": armed(creature("wartotaur/adult", "fur_brown", extra=[shorts("forest"), plate("iron")]), 4),
+    "mob_lunar": armed(creature("vampire/adult", "lavender", wings=("lunar", "lavender"), extra=[pants("navy"), robe("navy")]), 6),
+    "mob_golem": armed(creature("frankenstein/adult", "fur_copper", extra=[pants("brown"), plate("bronze")]), 4),
+    "mob_dragon": armed(creature("lizard/male", "brown", wings=("lizard/alt/adult", "red"),
+                                 extra=[shorts("black"), plate("gold")]), 3),
 }
 
 

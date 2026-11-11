@@ -18,12 +18,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.buffup.app.game.Difficulty
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
-import com.buffup.app.game.Progression.isUnlocked
+import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.RewardSummary
 import com.buffup.app.game.Stage
 import com.buffup.app.ui.screens.BattleScreen
+import com.buffup.app.ui.screens.FitnessTestScreen
+import com.buffup.app.ui.screens.GameActions
 import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
 import com.buffup.app.ui.screens.ResultScreen
@@ -40,10 +43,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** What is covering the tabs: a fight in progress, or its results. */
+/** What is covering the tabs: a fight in progress, its results, or the fitness test. */
 private sealed interface Overlay {
     data class Battle(val stage: Stage?, val exercise: Exercise, val attempt: Int = 0) : Overlay
     data class Result(val summary: RewardSummary, val exercise: Exercise) : Overlay
+    data object FitnessTest : Overlay
 }
 
 @Composable
@@ -51,32 +55,46 @@ private fun App(vm: GameViewModel) {
     val save by vm.save.collectAsStateWithLifecycle()
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
+    var attempts by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
         vm.refreshDay()
         onPauseOrDispose { }
     }
 
+    /** Every fight opens on the first monster's weak move. */
+    fun fight(stage: Stage) {
+        overlay = Overlay.Battle(stage, stage.waves.first().mob.weakness, ++attempts)
+    }
+
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         val current = save ?: return@Box
         if (!current.onboarded) {
-            OnboardingScreen(onDone = vm::finishOnboarding)
+            OnboardingScreen { name, look, preset ->
+                vm.finishOnboarding(name, look, preset?.let(Difficulty::preset))
+                if (preset == null) overlay = Overlay.FitnessTest
+            }
             return@Box
         }
-        when (val o = overlay) {
-            null -> MainTabs(
-                save = current,
-                today = vm.today(),
-                tab = tab,
-                onTab = { tab = it },
-                onFight = { stage, exercise -> overlay = Overlay.Battle(stage, exercise) },
-                onClaim = vm::claim,
-                onBuy = vm::buy,
-                onVoice = vm::setVoice,
-                onFrontCamera = vm::setFrontCamera,
-                onLook = vm::setLook,
-                onWear = vm::wear,
-                onBuyCosmetic = vm::buyCosmetic,
+        val actions = remember(vm) {
+            GameActions(
+                fight = ::fight,
+                train = { overlay = Overlay.Battle(null, it, ++attempts) },
+                fitnessTest = { overlay = Overlay.FitnessTest },
+                claimQuest = vm::claim,
+                claimTrophy = vm::claim,
+                claimChest = vm::claimChest,
+                buyRelic = vm::buy,
+                setVoice = vm::setVoice,
+                setFrontCamera = vm::setFrontCamera,
+                setAutoMove = vm::setAutoMove,
+                nudgeDifficulty = vm::nudgeDifficulty,
+                setLook = vm::setLook,
+                wear = vm::wear,
+                buyCosmetic = vm::buyCosmetic,
             )
+        }
+        when (val o = overlay) {
+            null -> MainTabs(current, vm.today(), tab, { tab = it }, actions)
             is Overlay.Battle -> BattleScreen(
                 save = current,
                 stage = o.stage,
@@ -90,18 +108,33 @@ private fun App(vm: GameViewModel) {
             )
             is Overlay.Result -> {
                 val stage = o.summary.result.stage
-                val next = stage?.takeIf { o.summary.result.won && !it.isDaily && it.id < GameData.stages.size }
-                    ?.let { GameData.stage(it.id + 1) }?.takeIf { current.isUnlocked(it.id) }
+                // After a story win the road goes on; the story has no last stage.
+                val next = stage?.takeIf { it.isStory && o.summary.result.won }?.let { GameData.stage(it.id + 1) }
                 BackHandler { overlay = null }
                 ResultScreen(
                     summary = o.summary,
                     save = current,
                     nextStage = next,
-                    onNext = { overlay = Overlay.Battle(next, next?.monster?.weakness ?: o.exercise, o.hashCode()) },
-                    onRetry = { overlay = Overlay.Battle(stage, o.exercise, o.hashCode()) },
+                    onNext = { next?.let(::fight) },
+                    onRetry = {
+                        when {
+                            stage == null -> overlay = Overlay.Battle(null, o.exercise, ++attempts)
+                            stage.isGauntlet -> fight(GameData.gauntlet(System.nanoTime(), current.nextStage().id))
+                            else -> fight(stage)
+                        }
+                    },
                     onHome = { overlay = null },
                 )
             }
+            Overlay.FitnessTest -> FitnessTestScreen(
+                frontCamera = current.frontCamera,
+                voiceEnabled = current.voiceEnabled,
+                onDone = {
+                    vm.setFitness(it)
+                    overlay = null
+                },
+                onCancel = { overlay = null },
+            )
         }
     }
 }

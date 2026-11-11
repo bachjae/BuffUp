@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
+import com.buffup.app.game.GameData
 import com.buffup.app.game.HeroLook
 import kotlin.math.PI
 import kotlin.math.sin
@@ -57,13 +58,13 @@ private const val HURT_MS = 110
  * Picks the strip frame for a character: collapsing wins over attacking, which wins over the
  * mood's idle loop. Returns the frame and a vertical bob in sprite pixels.
  */
-private fun frameFor(now: Long, mood: Mood, moodAt: Long, attackAt: Long): Pair<Int, Int> {
+private fun frameFor(now: Long, mood: Mood, moodAt: Long, attackAt: Long, attack: IntRange): Pair<Int, Int> {
     if (mood == Mood.DOWN) {
         val i = ((now - moodAt) / HURT_MS).coerceIn(0, 5).toInt()
         return Strip.HURT.first + i to 0
     }
     val swing = (now - attackAt) / SLASH_MS
-    if (swing in 0..5) return Strip.SLASH.first + swing.toInt() to 0
+    if (swing in 0..5) return (attack.first + swing.toInt()).coerceAtMost(attack.last) to 0
     return when (mood) {
         Mood.CHEER -> CHEER[((now / 100) % CHEER.size).toInt()] to if ((now / 300) % 2 == 0L) -3 else 0
         else -> Strip.STAND to if ((now / 550) % 2 == 0L) 0 else 1 // slow breathing bob
@@ -84,7 +85,9 @@ fun HeroActor(
 ) {
     val context = LocalContext.current
     val strip = remember(look) { HeroPainter.strip(context, look) }
-    Actor(strip, modifier, facing = 1, attackKey = attackKey, hitKey = hurtKey, mood = mood, hitTint = Color(0xFFFF7080))
+    // A staff has no swing drawn for it, so the hero casts with it instead.
+    val attack = if (look.weapon == GameData.WEAPON_STAFF) Strip.CAST else Strip.SLASH
+    Actor(strip, modifier, facing = 1, attackKey = attackKey, hitKey = hurtKey, mood = mood, hitTint = Color(0xFFFF7080), attack = attack)
 }
 
 /**
@@ -118,6 +121,7 @@ private fun Actor(
     hitTint: Color?,
     flying: Boolean = false,
     fadeWhenDown: Boolean = false,
+    attack: IntRange = Strip.SLASH,
 ) {
     val now = animationClock()
     val attackAt = triggeredAt(attackKey, attackKey != 0, now)
@@ -126,7 +130,7 @@ private fun Actor(
 
     Canvas(modifier) {
         val unit = minOf(size.width, size.height) * Strip.ZOOM / Strip.CELL
-        val (frame, bob) = frameFor(now, mood, moodAt, attackAt)
+        val (frame, bob) = frameFor(now, mood, moodAt, attackAt, attack)
         val down = mood == Mood.DOWN
 
         var dx = 0f

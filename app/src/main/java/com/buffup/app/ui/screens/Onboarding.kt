@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import com.buffup.app.game.Difficulty
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.HeroLook
@@ -54,9 +56,17 @@ import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
 
+private const val STEPS = 4
+
+/**
+ * Welcome, how to play, hero creation, then the fitness level. [onDone] gets the preset the
+ * player picked, or null when they chose to take the test.
+ */
 @Composable
-fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
-    var step by rememberSaveable { mutableIntStateOf(0) }
+fun OnboardingScreen(startStep: Int = 0, onDone: (String, HeroLook, Difficulty.Preset?) -> Unit) {
+    var step by rememberSaveable { mutableIntStateOf(startStep) }
+    // -1 is the fitness test; anything else indexes Difficulty.Preset.
+    var level by rememberSaveable { mutableIntStateOf(-1) }
     var name by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableIntStateOf(0) }
     // Each build starts with a different haircut; everything can be changed later.
@@ -66,7 +76,7 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(3) {
+            repeat(STEPS) {
                 Box(Modifier.size(width = 32.dp, height = 10.dp).pixelBox(if (it <= step) Palette.Lime else Palette.PanelLo, px = 2.dp, bevel = false))
             }
         }
@@ -77,7 +87,7 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
         ) {
             when (step) {
                 0 -> {
-                    HeroActor(look, Modifier.size(192.dp), mood = Mood.CHEER)
+                    HeroActor(look, Modifier.size(176.dp), mood = Mood.CHEER)
                     Spacer(Modifier.height(4.dp))
                     Label("BUFFUP", pixel(56.sp, Palette.Gold), outline = Palette.Ink)
                     Spacer(Modifier.height(12.dp))
@@ -95,7 +105,7 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
                     Step("1", "Prop up your phone", "Lean it against a wall or a water bottle, screen facing you.")
                     Step("2", "Step back", "Stand where the camera sees your whole body.")
                     Step("3", "Start moving", "Every rep hits the monster. Slow down and it hits back.")
-                    Step("4", "Pick the right move", "Each monster is weak to one exercise and shrugs off another.")
+                    Step("4", "Clear the stage", "Monsters come one after another. Each is weak to one move, and the game switches to it for you.")
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Exercise.entries.forEach {
@@ -110,8 +120,25 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
                         align = TextAlign.Center, size = 13,
                     )
                 }
+                3 -> {
+                    Label("Find your level", pixel(30.sp, Palette.Title), maxLines = 1, outline = Palette.Ink)
+                    Spacer(Modifier.height(6.dp))
+                    BodyText(
+                        "Monsters are sized to what you can do, so fights are a real workout for anyone.",
+                        align = TextAlign.Center, size = 15,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    LevelOption(
+                        "ic_dumbbell", "Take the fitness test", "Recommended. 30 seconds of each move, about 3 minutes.",
+                        selected = level == -1, accent = Palette.Gold,
+                    ) { level = -1 }
+                    Difficulty.Preset.entries.forEachIndexed { i, preset ->
+                        LevelOption("ic_bolt", preset.label, preset.blurb, selected = level == i, accent = Palette.Lime) { level = i }
+                    }
+                    BodyText("You can retake the test or change this any time from the Hero tab.", align = TextAlign.Center, size = 13)
+                }
                 else -> {
-                    Label("Create your hero", pixel(30.sp, Palette.Title), outline = Palette.Ink)
+                    Label("Create your hero", pixel(30.sp, Palette.Title), maxLines = 1, outline = Palette.Ink)
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         repeat(HeroLook.BODIES) { i ->
@@ -120,7 +147,7 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
-                                    Modifier.size(132.dp).pixelBox(Palette.Inset, border = if (body == i) Palette.Lime else Palette.Ink).padding(8.dp),
+                                    Modifier.size(124.dp).pixelBox(Palette.Inset, border = if (body == i) Palette.Lime else Palette.Ink).padding(8.dp),
                                 ) { HeroActor(HeroLook(body = i, hair = i), Modifier.fillMaxSize(), mood = if (body == i) Mood.CHEER else Mood.IDLE) }
                                 Label(GameData.bodyNames[i].uppercase(), pixel(14.sp, if (body == i) Palette.Lime else Palette.Text), Modifier.padding(top = 4.dp), outline = Palette.Ink)
                             }
@@ -138,7 +165,7 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done,
                         ),
-                        keyboardActions = KeyboardActions(onDone = { onDone(name, look) }),
+                        keyboardActions = KeyboardActions(onDone = { step = 3 }),
                         modifier = Modifier.fillMaxWidth().pixelBox(Palette.Inset, bevel = false).padding(16.dp),
                         decorationBox = { field ->
                             Box(contentAlignment = Alignment.Center) {
@@ -153,11 +180,29 @@ fun OnboardingScreen(onDone: (String, HeroLook) -> Unit) {
             }
         }
         PixelButton(
-            text = when (step) { 0 -> "LET'S GO"; 1 -> "GOT IT"; else -> "START ADVENTURE" },
-            onClick = { if (step < 2) step++ else onDone(name, look) },
+            text = when (step) { 0 -> "LET'S GO"; 1 -> "GOT IT"; 2 -> "NEXT"; else -> if (level == -1) "START THE TEST" else "START ADVENTURE" },
+            onClick = { if (step < STEPS - 1) step++ else onDone(name, look, Difficulty.Preset.entries.getOrNull(level)) },
             modifier = Modifier.fillMaxWidth(),
             height = 60.dp, fontSize = 22,
         )
+    }
+}
+
+@Composable
+private fun LevelOption(icon: String, title: String, text: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    Panel(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable(role = Role.RadioButton, onClick = onClick),
+        color = if (selected) Palette.Panel else Palette.PanelLo, border = if (selected) accent else Palette.Ink, padding = 10.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Sprite(icon, Modifier.size(30.dp), tint = if (icon == "ic_dumbbell") accent else null)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Label(title, pixel(18.sp, if (selected) accent else Palette.Text), maxLines = 1, outline = Palette.Ink)
+                BodyText(text, size = 13)
+            }
+            if (selected) Sprite("ic_check", Modifier.size(22.dp), tint = accent)
+        }
     }
 }
 
@@ -168,7 +213,7 @@ private fun Step(number: String, title: String, text: String) {
             Box(Modifier.size(36.dp).pixelBox(Palette.Purple, px = 2.dp), Alignment.Center) { Label(number, pixel(20.sp), outline = Palette.Ink) }
             Spacer(Modifier.width(12.dp))
             Column {
-                Label(title, pixel(18.sp), outline = Palette.Ink)
+                Label(title, pixel(18.sp), maxLines = 1, outline = Palette.Ink)
                 BodyText(text)
             }
         }

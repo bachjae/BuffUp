@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -64,6 +67,9 @@ val Px = 3.dp
 /**
  * Text, optionally with a dark outline so it stays readable on scenes and coloured buttons.
  * The outline is the same text stroked underneath, nudged down a little for weight.
+ *
+ * A one-line label shrinks to fit the room it is given rather than being cut off, so names and
+ * numbers stay whole on narrow phones.
  */
 @Composable
 fun Label(
@@ -75,17 +81,26 @@ fun Label(
     outline: Color? = null,
 ) {
     val base = if (align != null) style.copy(textAlign = align) else style
+    val fit = if (maxLines == 1) {
+        TextAutoSize.StepBased(minFontSize = base.fontSize * 0.55f, maxFontSize = base.fontSize, stepSize = 0.5.sp)
+    } else null
     if (outline == null) {
-        BasicText(text, modifier, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        BasicText(text, modifier, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
         return
     }
     val density = LocalDensity.current
     val width = with(density) { (base.fontSize.toPx() / 4.5f).coerceIn(3f, 5.dp.toPx()) }
-    Box(modifier) {
+    // The layers hug the text, so the box places them where the alignment asks.
+    val place = when (align) {
+        TextAlign.Center -> Alignment.TopCenter
+        TextAlign.End, TextAlign.Right -> Alignment.TopEnd
+        else -> Alignment.TopStart
+    }
+    Box(modifier, contentAlignment = place) {
         val under = base.copy(color = outline, drawStyle = Stroke(width, join = StrokeJoin.Round))
-        BasicText(text, Modifier.offset(y = 1.5.dp), style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-        BasicText(text, style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-        BasicText(text, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        BasicText(text, Modifier.offset(y = 1.5.dp), style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
+        BasicText(text, style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
+        BasicText(text, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
     }
 }
 
@@ -224,21 +239,21 @@ fun Counter(icon: String, text: String, modifier: Modifier = Modifier, color: Co
     ) {
         Sprite(icon, Modifier.size(22.dp))
         Spacer(Modifier.width(6.dp))
-        Label(text, pixel(16.sp, color), outline = Palette.Ink)
+        Label(text, pixel(16.sp, color), maxLines = 1, outline = Palette.Ink)
     }
 }
 
 @Composable
 fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
     Label(
-        text, pixel(11.sp, Palette.Text), outline = Palette.Ink,
+        text, pixel(11.sp, Palette.Text), outline = Palette.Ink, maxLines = 1,
         modifier = modifier.pixelBox(color, px = 2.dp, bevel = false).padding(horizontal = 7.dp, vertical = 3.dp),
     )
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Label(text.uppercase(), pixel(15.sp, Palette.Title), modifier.padding(top = 6.dp), outline = Palette.Ink)
+    Label(text.uppercase(), pixel(15.sp, Palette.Title), modifier.padding(top = 6.dp), maxLines = 1, outline = Palette.Ink)
 }
 
 @Composable
@@ -287,3 +302,43 @@ val ScreenPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
 @Composable
 fun BodyText(text: String, modifier: Modifier = Modifier, color: Color = Palette.TextDim, size: Int = 14, align: TextAlign? = null) =
     Label(text, body(size.sp, color), modifier, align)
+
+/** A dialog's heading: a centred title with a close button, so there is always a visible way out. */
+@Composable
+fun DialogTitle(text: String, onClose: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        Label(text, pixel(22.sp, Palette.Title), Modifier.padding(horizontal = 44.dp), maxLines = 1, outline = Palette.Ink)
+        Box(
+            Modifier.align(Alignment.CenterEnd).size(36.dp).pixelBox(Palette.PanelLo, px = 2.dp)
+                .clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose),
+            Alignment.Center,
+        ) { Sprite("ic_close", Modifier.size(16.dp)) }
+    }
+}
+
+/** A thin rule between rows of a list. */
+@Composable
+fun Divider() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).drawBehind { drawRect(Palette.PanelLo) })
+}
+
+/**
+ * The body of a dialog: a panel as wide as the dialog allows whose content scrolls when the
+ * screen is too short for it. [footer] stays pinned under the scrolling part, so the button
+ * that matters is always on screen, even on a small phone.
+ */
+@Composable
+fun DialogPanel(
+    modifier: Modifier = Modifier,
+    border: Color = Palette.Ink,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier.fillMaxWidth().pixelBox(Palette.Panel, border).padding(Px).padding(10.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = content)
+        if (footer != null) {
+            Spacer(Modifier.height(10.dp))
+            footer()
+        }
+    }
+}

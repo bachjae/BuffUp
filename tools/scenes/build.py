@@ -3,11 +3,16 @@
 
     python3 tools/scenes/build.py path/to/packs
 
-where the folder holds the four unzipped packs:
-    town/      https://opengameart.org/content/gothicvania-town
-    caves/     https://opengameart.org/content/warped-caves-pixel-art-pack
-    mountain/  https://opengameart.org/content/mountain-at-dusk-background
-    forest/    https://opengameart.org/content/forest-background
+where the folder holds the unzipped packs:
+    town/        https://opengameart.org/content/gothicvania-town
+    caves/       https://opengameart.org/content/warped-caves-pixel-art-pack
+    mountain/    https://opengameart.org/content/mountain-at-dusk-background
+    forest/      https://opengameart.org/content/forest-background
+    cliffs/      https://opengameart.org/content/magic-cliffs-environment
+    industrial/  https://opengameart.org/content/industrial-parallax-background
+    church/      https://opengameart.org/content/gothicvania-church-pack
+
+A scene whose pack folder is missing is skipped, so one backdrop can be rebuilt on its own.
 
 Every scene is W x H with the walkable ground starting at GROUND, so characters line up the
 same way on all of them.
@@ -133,7 +138,70 @@ def town():
     return img
 
 
+def cut(sheet, box):
+    """A prop from a tileset, trimmed to its visible pixels."""
+    part = sheet.crop(box)
+    return part.crop(part.getbbox())
+
+
+def cliffs():
+    img = Image.new("RGBA", (W, H))
+    px = img.load()
+    top, low = rgb("#8FEFE4"), rgb("#D8F6E0")
+    for y in range(H):
+        t = min(1.0, y / GROUND)
+        for x in range(W):
+            px[x, y] = tuple(int(top[i] + (low[i] - top[i]) * t) for i in range(3)) + (255,)
+    clouds = find("cliffs/**/PNG/clouds.png")
+    img.alpha_composite(tile_x(clouds, GROUND - 176))
+    far = find("cliffs/**/PNG/far-grounds.png")
+    img.alpha_composite(far, (-150, GROUND - far.height + 22))
+    tiles = find("cliffs/**/PNG/tileset.png")
+    img.alpha_composite(cut(tiles, (36, 16, 142, 100)), (14, 40))
+    img.alpha_composite(cut(tiles, (40, 112, 100, 162)), (304, 78))
+    ground(img, 5, "#C9D94A", "#5E8A3A", "#3E6630", "#B79A6A", "#8C7448", ["#E8E27A", "#C9D94A", "#3E6630", "#F2F6D8"])
+    place(img, cut(tiles, (188, 40, 316, 162)), 238, GROUND + 5)
+    place(img, cut(tiles, (136, 100, 180, 162)), 6, GROUND + 6)
+    return img
+
+
+def grindworks():
+    img = Image.new("RGBA", (W, H))
+    layer = lambda n: find(f"industrial/**/layers/*{n}.png")
+    img.alpha_composite(layer("_bg").resize((W, GROUND + 8), Image.NEAREST))
+    far = layer("far-buildings")
+    img.alpha_composite(tile_x(far, GROUND - far.height + 4))
+    mid = layer("_buildings")
+    img.alpha_composite(tile_x(mid, GROUND - mid.height + 26))
+    front = layer("foreground")
+    img.alpha_composite(tile_x(front, GROUND - front.height + 8))
+    return ground(img, 6, "#4FA890", "#1F4A44", "#143430", "#3A6E66", "#2A544E", ["#7CF2C8", "#4FA890", "#143430", "#F2C14B"])
+
+
+def crypt():
+    img = Image.new("RGBA", (W, H), rgb("#25223A"))
+    back = find("church/**/ENVIRONMENT/backgrounds.png")
+    top = GROUND + 6 - back.height
+    for box, x in (((176, 0, 304, 192), -34), ((0, 0, 160, 192), 96), ((176, 0, 304, 192), 258),
+                   ((560, 0, 624, 192), 44), ((560, 0, 624, 192), 228)):
+        img.alpha_composite(back.crop(box), (x, top))
+    ground(img, 7, "#8D7AB8", "#463A66", "#2C2444", "#6A5C8E", "#51446F", ["#B7A6D8", "#8D7AB8", "#2C2444", "#FF9A3D"])
+    tiles = find("church/**/ENVIRONMENT/tileset.png")
+    place(img, cut(tiles, (190, 96, 276, 146)), 292, GROUND + 6)
+    place(img, cut(back, (464, 96, 544, 192)), 4, GROUND + 6)
+    return img
+
+
+SCENES = (
+    ("zone_meadow", meadow, "mountain"), ("zone_cavern", cavern, "caves"), ("zone_mountain", forest, "forest"),
+    ("scene_town", town, "town"), ("zone_cliffs", cliffs, "cliffs"), ("zone_works", grindworks, "industrial"),
+    ("zone_crypt", crypt, "church"),
+)
+
 if __name__ == "__main__":
-    for name, build in (("zone_meadow", meadow), ("zone_cavern", cavern), ("zone_mountain", forest), ("scene_town", town)):
+    for name, build, pack in SCENES:
+        if not os.path.isdir(os.path.join(PACKS, pack)):
+            print("skipped", name, "(no", pack, "pack)")
+            continue
         build().convert("RGB").save(os.path.join(OUT, name + ".png"), optimize=True)
         print("wrote", name)

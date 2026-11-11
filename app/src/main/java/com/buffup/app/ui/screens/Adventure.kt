@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -31,23 +27,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.buffup.app.game.Difficulty
+import com.buffup.app.game.Difficulty.repDamage
+import com.buffup.app.game.Difficulty.targetReps
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.MonsterType
-import com.buffup.app.game.Progression.baseDamage
 import com.buffup.app.game.Progression.isUnlocked
+import com.buffup.app.game.Progression.maxHp
 import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Progression.statLevel
 import com.buffup.app.game.Stage
-import com.buffup.app.ui.components.MonsterActor
-import com.buffup.app.ui.components.HeroActor
+import com.buffup.app.game.Wave
 import com.buffup.app.ui.components.BodyText
+import com.buffup.app.ui.components.DialogPanel
+import com.buffup.app.ui.components.DialogTitle
 import com.buffup.app.ui.components.GroundShadow
-import com.buffup.app.ui.components.HeroSprite
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.Inset
 import com.buffup.app.ui.components.Label
-import com.buffup.app.ui.components.Panel
+import com.buffup.app.ui.components.MonsterActor
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Scene
 import com.buffup.app.ui.components.Sprite
@@ -57,36 +57,64 @@ import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
+import kotlin.math.roundToInt
 
 /** Horizontal position of each stage on the winding path, as a -1..1 bias. */
-private val PATH = listOf(-0.5f, 0.05f, 0.55f, 0.1f, -0.45f)
+private val PATH = listOf(-0.5f, 0.05f, 0.55f, 0.1f, -0.45f, 0f, 0.5f)
 
+/** Rows a zone takes up in the list: its banner and its stages. */
+private const val ZONE_ROWS = GameData.STAGES_PER_ZONE + 1
+
+/**
+ * The road so far and one zone beyond it. The story never ends, so the map only ever draws up
+ * to the next zone the hero has yet to reach.
+ */
 @Composable
 fun AdventureScreen(save: GameSave, onStage: (Stage) -> Unit) {
     val current = save.nextStage()
+    val lastZone = current.zone + 1
     // Open on the zone the player is working through.
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (current.zone - 1) * 6)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (current.zone - 1) * ZONE_ROWS)
     LazyColumn(Modifier.fillMaxSize(), state = listState) {
-        GameData.zones.forEach { zone ->
-            item(key = "zone${zone.id}") {
-                Scene(zone.art, Modifier.fillMaxWidth().height(170.dp), dim = 0.15f) { _ ->
+        for (number in 1..lastZone) {
+            val zone = GameData.zone(number)
+            val first = (number - 1) * GameData.STAGES_PER_ZONE + 1
+            val ids = first until first + GameData.STAGES_PER_ZONE
+            val open = save.isUnlocked(first)
+            item(key = "zone$number") {
+                Scene(zone.art, Modifier.fillMaxWidth().height(150.dp), dim = if (open) 0.15f else 0.6f) { _ ->
                     Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                        Tag("ZONE ${zone.id}", Palette.Purple)
-                        Label(zone.name, pixel(26.sp), outline = Palette.Ink)
-                        Label(zone.blurb, pixel(13.sp), outline = Palette.Ink)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Tag("ZONE $number", Palette.Purple)
+                            if (open) {
+                                Spacer(Modifier.width(6.dp))
+                                Sprite("ic_star", Modifier.size(14.dp))
+                                Label(
+                                    " ${ids.sumOf { save.stageStars[it] ?: 0 }}/${GameData.STAGES_PER_ZONE * 3}",
+                                    pixel(12.sp), maxLines = 1, outline = Palette.Ink,
+                                )
+                            }
+                        }
+                        Label(zone.name, pixel(26.sp), maxLines = 1, outline = Palette.Ink)
+                        Label(
+                            if (open) zone.blurb else "Beat ${GameData.stage(first - 1).mob.name} to enter.",
+                            pixel(13.sp), maxLines = 1, outline = Palette.Ink,
+                        )
                     }
+                    if (!open) Sprite("ic_lock", Modifier.align(Alignment.TopEnd).padding(14.dp).size(30.dp), tint = Palette.TextDim)
                 }
             }
-            val stages = GameData.stages.filter { it.zone == zone.id }
-            stages.forEachIndexed { i, stage ->
-                item(key = stage.id) {
-                    StageNode(
-                        save, stage,
-                        bias = PATH[i % PATH.size],
-                        nextBias = if (i < stages.lastIndex) PATH[(i + 1) % PATH.size] else null,
-                        isCurrent = stage.id == current.id && (save.stageStars[stage.id] ?: 0) == 0,
-                        onStage = onStage,
-                    )
+            if (open) {
+                ids.forEachIndexed { i, id ->
+                    item(key = id) {
+                        StageNode(
+                            save, GameData.stage(id),
+                            bias = PATH[i % PATH.size],
+                            nextBias = if (i < GameData.STAGES_PER_ZONE - 1) PATH[(i + 1) % PATH.size] else null,
+                            isCurrent = id == current.id,
+                            onStage = onStage,
+                        )
+                    }
                 }
             }
         }
@@ -100,8 +128,8 @@ private fun StageNode(
 ) {
     val unlocked = save.isUnlocked(stage.id)
     val stars = save.stageStars[stage.id] ?: 0
-    val tile = if (stage.isBoss) 96.dp else 80.dp
-    Box(Modifier.fillMaxWidth().height(138.dp).padding(horizontal = 16.dp)) {
+    val tile = if (stage.isBoss) 92.dp else 76.dp
+    Box(Modifier.fillMaxWidth().height(136.dp).padding(horizontal = 16.dp)) {
         if (nextBias != null) {
             // A trail of stepping stones to the next stage.
             Canvas(Modifier.matchParentSize()) {
@@ -118,7 +146,7 @@ private fun StageNode(
         }
         Column(
             Modifier.align(BiasAlignment(bias, 0f)).width(150.dp)
-                .clickable(enabled = unlocked, role = Role.Button, onClickLabel = "Fight ${stage.monster.name}") { onStage(stage) },
+                .clickable(enabled = unlocked, role = Role.Button, onClickLabel = "Fight ${stage.mob.name}") { onStage(stage) },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -134,18 +162,19 @@ private fun StageNode(
                     Alignment.Center,
                 ) {
                     Sprite(
-                        stage.monster.art, Modifier.size(tile - 18.dp),
+                        stage.mob.art, Modifier.size(tile - 18.dp),
                         frame = if (isCurrent) null else 0,
                         tint = if (unlocked) null else Palette.Ink,
                     )
                     if (!unlocked) Sprite("ic_lock", Modifier.size(28.dp), tint = Palette.TextDim)
                 }
-                if (unlocked) Sprite(stage.monster.type.art, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).size(24.dp))
-                if (isCurrent) HeroActor(save.look, Modifier.align(Alignment.CenterStart).offset(x = (-50).dp).size(64.dp))
+                Tag("${stage.id}", if (stage.isBoss) Palette.Red else Palette.Purple, Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-6).dp))
+                if (unlocked) Sprite(stage.mob.type.art, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).size(24.dp))
+                if (isCurrent) HeroActor(save.look, Modifier.align(Alignment.CenterStart).offset(x = (-54).dp).size(60.dp))
             }
             Spacer(Modifier.height(4.dp))
             Label(
-                if (unlocked) stage.monster.name else "???",
+                if (unlocked) stage.mob.name else "???",
                 pixel(13.sp, if (unlocked) Palette.Text else Palette.TextDim), maxLines = 1, outline = Palette.Ink,
             )
             if (unlocked) Stars(stars, size = 14.dp)
@@ -163,12 +192,12 @@ fun ExercisePicker(selected: Exercise, onSelect: (Exercise) -> Unit, modifier: M
         Exercise.entries.forEach { ex ->
             val on = ex == selected
             Box(
-                Modifier.weight(1f).height(66.dp)
+                Modifier.weight(1f).height(62.dp)
                     .pixelBox(if (on) ex.color else Palette.Inset, border = if (on) Palette.Text else Palette.Ink)
                     .clickable(role = Role.RadioButton, onClickLabel = ex.label) { onSelect(ex) },
                 Alignment.Center,
             ) {
-                Sprite(ex.art, Modifier.size(44.dp), frame = if (on) null else 0, frameMs = 500, tint = if (on) Palette.Ink else ex.color)
+                Sprite(ex.art, Modifier.size(42.dp), frame = if (on) null else 0, frameMs = 500, tint = if (on) Palette.Ink else ex.color)
                 when (type?.multiplier(ex)) {
                     1.5f -> Sprite("ic_up", Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp))
                     0.5f -> Sprite("ic_down", Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp))
@@ -179,60 +208,110 @@ fun ExercisePicker(selected: Exercise, onSelect: (Exercise) -> Unit, modifier: M
     }
 }
 
+/** The briefing before a fight: who is waiting, in what order, and how much work it is. */
 @Composable
-fun StageDialog(save: GameSave, stage: Stage, onDismiss: () -> Unit, onFight: (Exercise) -> Unit) {
-    val m = stage.monster
-    var exercise by remember { mutableStateOf(m.weakness) }
+fun StageDialog(save: GameSave, stage: Stage, onDismiss: () -> Unit, onFight: () -> Unit) {
+    val m = stage.mob
+    val moves = stage.waves.map { it.mob.weakness.floor }
+    val movesPhone = moves.distinct().size > 1
     Dialog(onDismissRequest = onDismiss) {
-        Panel(border = if (stage.isBoss) Palette.Red else Palette.Ink, padding = 10.dp) {
-            Scene(GameData.zones[stage.zone - 1].art, Modifier.fillMaxWidth().height(170.dp).pixelBox(Palette.Ink, bevel = false).padding(3.dp)) { ground ->
+        DialogPanel(
+            border = if (stage.isBoss) Palette.Red else Palette.Ink,
+            footer = { PixelButton("FIGHT", onFight, Modifier.fillMaxWidth(), icon = "ic_sword", height = 54.dp, fontSize = 24) },
+        ) {
+            Scene(GameData.zone(stage.zone).art, Modifier.fillMaxWidth().height(150.dp).pixelBox(Palette.Ink, bevel = false).padding(3.dp)) { ground ->
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tag(
-                        when { stage.isDaily -> "DAILY BOSS"; stage.isBoss -> "BOSS"; else -> "STAGE ${stage.id}" },
+                        when { stage.isDaily -> "DAILY BOSS"; stage.isBoss -> "BOSS  ${stage.id}"; else -> "STAGE ${stage.id}" },
                         if (stage.isBoss) Palette.Red else Palette.Purple,
                     )
                     Spacer(Modifier.weight(1f))
-                    if (!stage.isDaily) Stars(save.stageStars[stage.id] ?: 0)
+                    if (stage.isStory) Stars(save.stageStars[stage.id] ?: 0)
                 }
                 Box(Modifier.align(BiasAlignment(-0.6f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 44.dp, height = 8.dp))
-                    HeroActor(save.look, Modifier.size(72.dp))
+                    HeroActor(save.look, Modifier.size(68.dp))
                 }
                 Box(Modifier.align(BiasAlignment(0.55f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = 60.dp, height = 8.dp))
-                    MonsterActor(m.art, Modifier.size(if (stage.isBoss) 104.dp else 88.dp), flying = m.type == MonsterType.FLYING)
+                    MonsterActor(m.art, Modifier.size(if (stage.isBoss) 96.dp else 82.dp), flying = m.type == MonsterType.FLYING)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Label(m.name, pixel(24.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, outline = Palette.Ink)
+            Spacer(Modifier.height(6.dp))
+            Label(m.name, pixel(24.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1, outline = Palette.Ink)
+            BodyText("“${m.taunt}”", Modifier.fillMaxWidth(), align = TextAlign.Center, size = 12)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Fact("ic_heart", "${m.maxHp}", "HP")
-                Fact("ic_sword", "${m.attack}", "ATTACK")
+                Fact("ic_bolt", "~${save.targetReps(stage)}", "REPS")
+                Fact("ic_clock", "~${Difficulty.minutes(stage)}", "MINUTES")
+                Fact("ic_heart", "${save.maxHp()}", "YOUR HP")
                 Fact("ic_coin", "${stage.goldReward}", "REWARD")
             }
             Spacer(Modifier.height(8.dp))
-            Inset(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TypeBadge(m.type)
-                    Spacer(Modifier.weight(1f))
-                    Matchup(m.type)
-                }
-                BodyText(m.type.hint, Modifier.padding(top = 4.dp), color = Palette.Text, size = 13)
-                m.traits.forEach { trait ->
-                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tag(trait.label.uppercase(), Palette.Orange)
-                        BodyText("  ${trait.description}", size = 12)
-                    }
+            Label("LINEUP", pixel(12.sp, Palette.TextDim), maxLines = 1)
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                stage.waves.forEach { WaveRow(save, it) }
+            }
+            if (movesPhone) {
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Sprite("ic_camera", Modifier.size(16.dp), tint = Palette.Gold)
+                    BodyText(
+                        if (moves.first()) "  Starts on the floor, then standing: you get a longer break to move the phone."
+                        else "  Starts standing, then the floor: you get a longer break to move the phone.",
+                        size = 12, color = Palette.Text,
+                    )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Label("OPENING MOVE", pixel(12.sp, Palette.TextDim))
-            Spacer(Modifier.height(4.dp))
-            ExercisePicker(exercise, { exercise = it }, type = m.type)
-            Spacer(Modifier.height(6.dp))
-            MoveInfo(save, exercise, m.type.multiplier(exercise))
-            Spacer(Modifier.height(10.dp))
-            PixelButton("FIGHT", { onFight(exercise) }, Modifier.fillMaxWidth(), icon = "ic_sword", height = 56.dp, fontSize = 24)
+        }
+    }
+}
+
+/** One monster of a lineup: who it is, what it does, and the move and reps that beat it. */
+@Composable
+private fun WaveRow(save: GameSave, wave: Wave) {
+    val mob = wave.mob
+    val move = mob.weakness
+    Row(
+        Modifier.fillMaxWidth().pixelBox(Palette.Inset, border = if (wave.boss) Palette.Red else Palette.Ink, bevel = false, px = 2.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sprite(mob.art, Modifier.size(38.dp), frame = 0)
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Sprite(mob.type.art, Modifier.size(14.dp))
+                Label(" ${mob.name}", pixel(14.sp), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
+            }
+            if (mob.traits.isNotEmpty()) {
+                Label(mob.traits.joinToString("  ·  ") { it.label }, pixel(11.sp, Palette.Orange), maxLines = 1)
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Sprite(move.art, Modifier.size(30.dp), frame = 1, tint = move.color)
+        Label("~${save.targetReps(wave)}", pixel(15.sp, move.color), Modifier.width(40.dp), align = TextAlign.End, maxLines = 1, outline = Palette.Ink)
+    }
+}
+
+/** What the gauntlet is, and the record to beat. */
+@Composable
+fun GauntletDialog(save: GameSave, onDismiss: () -> Unit, onStart: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        DialogPanel(
+            border = Palette.Purple,
+            footer = { PixelButton("START RUN", onStart, Modifier.fillMaxWidth(), color = Palette.Purple, icon = "ic_sword", height = 54.dp, fontSize = 22) },
+        ) {
+            DialogTitle("THE GAUNTLET") { onDismiss() }
+            Sprite("ic_tower", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).size(64.dp), tint = Palette.Purple)
+            BodyText(
+                "Monsters keep coming, each tougher than the last, until you fall. " +
+                    "They arrive five at a time in one posture, and every fifth is a boss.",
+                Modifier.fillMaxWidth().padding(top = 6.dp), align = TextAlign.Center, color = Palette.Text,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Fact("ic_trophy", "${save.bestGauntlet}", "BEST RUN")
+                Fact("ic_heart", "${save.maxHp()}", "YOUR HP")
+                Fact("ic_coin", "${8 + save.nextStage().id / 4}", "PER KILL")
+            }
         }
     }
 }
@@ -240,35 +319,24 @@ fun StageDialog(save: GameSave, stage: Stage, onDismiss: () -> Unit, onFight: (E
 @Composable
 fun TrainingDialog(save: GameSave, start: Exercise, onDismiss: () -> Unit, onStart: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        Panel {
-            Tag("FREE TRAINING", start.color)
-            Sprite(start.art, Modifier.align(Alignment.CenterHorizontally).size(120.dp), frameMs = 550, tint = start.color)
-            Label(start.label, pixel(24.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, outline = Palette.Ink)
+        DialogPanel(footer = { PixelButton("START", onStart, Modifier.fillMaxWidth(), height = 54.dp, fontSize = 24) }) {
+            DialogTitle("FREE TRAINING") { onDismiss() }
+            Sprite(start.art, Modifier.align(Alignment.CenterHorizontally).size(110.dp), frameMs = 550, tint = start.color)
+            Label(start.label, pixel(24.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1, outline = Palette.Ink)
             BodyText(
-                "No monster, no timer. Every rep earns XP and trains your ${start.stat.lowercase()}.",
+                "No monster, no timer. Practice earns a little XP; real gains come from battles.",
                 Modifier.fillMaxWidth(), align = TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
-            MoveInfo(save, start, 1f)
-            Spacer(Modifier.height(12.dp))
-            PixelButton("START", onStart, Modifier.fillMaxWidth(), height = 56.dp, fontSize = 24)
+            Inset(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label(start.attack, pixel(16.sp, start.color), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
+                    Label("${save.repDamage(start).roundToInt()} DMG", pixel(14.sp), maxLines = 1, outline = Palette.Ink)
+                }
+                BodyText("${start.stat} LV ${save.statLevel(start)}", size = 12)
+                BodyText(start.cameraTip, Modifier.padding(top = 2.dp), size = 13, color = Palette.Text)
+            }
         }
-    }
-}
-
-@Composable
-private fun MoveInfo(save: GameSave, exercise: Exercise, multiplier: Float) {
-    Inset(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(exercise.attack, pixel(16.sp, exercise.color), Modifier.weight(1f), outline = Palette.Ink)
-            Label(
-                "${save.baseDamage(exercise)} DMG" + when (multiplier) { 1.5f -> "  x1.5"; 0.5f -> "  x0.5"; else -> "" },
-                pixel(14.sp, when (multiplier) { 1.5f -> Palette.Lime; 0.5f -> Palette.Red; else -> Palette.Text }),
-                outline = Palette.Ink,
-            )
-        }
-        BodyText("${exercise.label} · ${exercise.stat} LV ${save.statLevel(exercise)}", size = 12)
-        BodyText(exercise.cameraTip, Modifier.padding(top = 2.dp), size = 13, color = Palette.Text)
     }
 }
 
@@ -277,8 +345,8 @@ private fun Fact(icon: String, value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Sprite(icon, Modifier.size(18.dp))
-            Label(" $value", pixel(18.sp), outline = Palette.Ink)
+            Label(" $value", pixel(18.sp), maxLines = 1, outline = Palette.Ink)
         }
-        Label(label, pixel(11.sp, Palette.TextDim))
+        Label(label, pixel(11.sp, Palette.TextDim), maxLines = 1)
     }
 }

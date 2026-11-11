@@ -3,6 +3,9 @@ package com.buffup.app.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -67,6 +70,13 @@ fun BuffUpTheme(content: @Composable () -> Unit) {
             primary = Palette.Lime, background = Palette.Bg, surface = Palette.Panel,
             onPrimary = Palette.Ink, onBackground = Palette.Text, onSurface = Palette.Text,
         ),
-        content = content,
-    )
+    ) {
+        // The layouts are drawn like a game HUD, to fixed proportions. Very large system font
+        // settings would wrap labels and push buttons off screen, so the scale is held near 1.
+        val density = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, density.fontScale.coerceIn(0.9f, 1.1f)),
+            content = content,
+        )
+    }
 }

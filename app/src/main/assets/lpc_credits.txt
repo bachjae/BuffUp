@@ -26,6 +26,11 @@ Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
   https://opengameart.org/content/lpc-revised-character-basics
   https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 
+Authors: Daniel Eddeland (daneeklu),Johannes Sjölund (wulax),gr3yh47,bluecarrot16 
+Licences: CC-BY-SA 3.0 
+  https://opengameart.org/content/lpc-extended-weapon-animations
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+
 Authors: DarkwallLKE,Charles Sanchez (CharlesGabriel) 
 Licences: CC-BY-SA 3.0,GPL 3.0 
   https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
@@ -190,6 +195,15 @@ Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
   https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
   https://opengameart.org/content/lpc-folk
 
+Authors: The Foreman 
+Licences: OGA-BY 4.0,CC-BY-SA 4.0 
+  https://opengameart.org/content/lpc-fairy-wings
+  https://opengameart.org/content/lpc-fairy-wings-pack-2
+
+Authors: bluecarrot16 
+Licences: CC-BY-SA 3.0 
+  https://opengameart.org/content/lpc-extended-weapon-animations
+
 Authors: bluecarrot16 
 Licences: CC0 
   https://opengameart.org/content/lpc-hair
@@ -222,6 +236,11 @@ Licences: CC-BY 3.0,GPL 3.0
   http://opengameart.org/content/lpc-folk
   https://opengameart.org/content/lpc-style-farm-animals
 
+Authors: bluecarrot16,Daniel Eddeland (daneeklu),Napsio (Vitruvian Studio),JaidynReiman 
+Licences: CC-BY 3.0,GPL 3.0 
+  http://opengameart.org/content/lpc-folk
+  https://opengameart.org/content/lpc-style-farm-animals
+
 Authors: bluecarrot16,Dr. Jamgo 
 Licences: CC0 
   https://opengameart.org/content/lpc-simple-staff
@@ -235,6 +254,12 @@ Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
   https://opengameart.org/content/lpc-expanded-simple-shirts
   https://opengameart.org/content/lpc-expanded-sit-run-jump-more
   https://opengameart.org/content/lpc-revised-character-basics
+
+Authors: bluecarrot16,Evert,Stephen Challener (Redshrike) 
+Licences: OGA-BY 3.0,CC-BY 3.0 
+  https://opengameart.org/content/lpc-folk
+  https://opengameart.org/content/tower-defense-prototyping-assets-4-monsters-some-tiles-a-background-image
+  https://opengameart.org/content/wartotaur-4-directions
 
 Authors: bluecarrot16,JaidynReiman,Benjamin K. Smith (BenCreating),Evert,Eliza Wyatt (ElizaWy),TheraHedwig,MuffinElZangano,Durrani,Johannes Sjölund (wulax),Stephen Challener (Redshrike) 
 Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0 

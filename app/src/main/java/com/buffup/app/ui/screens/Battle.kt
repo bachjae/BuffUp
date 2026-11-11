@@ -1,14 +1,7 @@
 package com.buffup.app.ui.screens
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -19,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,7 +40,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.buffup.app.game.BattleConfig
@@ -60,20 +52,19 @@ import com.buffup.app.game.HeroLook
 import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Stage
 import com.buffup.app.pose.CameraFeed
-import com.buffup.app.pose.RepCounter
 import com.buffup.app.pose.SkeletonOverlay
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.HeroActor
-import com.buffup.app.ui.components.MonsterActor
-import com.buffup.app.ui.components.Mood
-import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Label
+import com.buffup.app.ui.components.MonsterActor
+import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Sprite
 import com.buffup.app.ui.components.StatBar
 import com.buffup.app.ui.components.Tag
+import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
@@ -89,38 +80,21 @@ fun BattleScreen(
     onFrontCamera: (Boolean) -> Unit,
     onFinished: (BattleResult, Exercise) -> Unit,
 ) {
+    val controller = remember(sessionKey) { BattleController(BattleConfig.from(save, stage), startExercise, save.autoMove) }
+    CameraGate(onBack = { onFinished(controller.state.ended().toResult(), controller.exercise) }) {
+        Battle(save, controller, onFrontCamera, onFinished)
+    }
+}
+
+@Composable
+private fun Battle(
+    save: GameSave,
+    controller: BattleController,
+    onFrontCamera: (Boolean) -> Unit,
+    onFinished: (BattleResult, Exercise) -> Unit,
+) {
     val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-    }
-    var asked by remember { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        granted = it
-        asked = true
-    }
-    // The player may grant access from system settings and come back.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    }
-
-    val controller = remember(sessionKey) { BattleController(BattleConfig.from(save, stage), startExercise) }
     val state = controller.state
-
-    if (!granted) {
-        BackHandler { onFinished(controller.state.ended().toResult(), controller.exercise) }
-        CameraPermission(
-            deniedOnce = asked,
-            onAllow = { launcher.launch(Manifest.permission.CAMERA) },
-            onSettings = {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                )
-            },
-            onBack = { onFinished(controller.state.ended().toResult(), controller.exercise) },
-        )
-        return
-    }
-
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -141,36 +115,60 @@ fun BattleScreen(
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { controller.pause() }
     BackHandler {
-        if (state.phase == BattlePhase.PAUSED) controller.resume() else if (state.phase == BattlePhase.FIGHT) controller.pause()
-        else if (state.phase == BattlePhase.COUNTDOWN) controller.end()
+        when (state.phase) {
+            BattlePhase.PAUSED -> controller.resume()
+            BattlePhase.FIGHT, BattlePhase.REST -> controller.pause()
+            BattlePhase.COUNTDOWN -> controller.end()
+            else -> Unit
+        }
     }
 
+    // Everything the player needs to know is also spoken, because the phone is across the room.
     val countdown = ceil(state.countdownMs / 1000f).toInt()
     LaunchedEffect(countdown, state.phase) {
         if (state.phase == BattlePhase.COUNTDOWN && countdown in 1..3) voice.say("$countdown")
-        if (state.phase == BattlePhase.FIGHT && state.totalReps == 0 && state.elapsedMs < 500) voice.say("Go!")
+    }
+    var lastPhase by remember { mutableStateOf(state.phase) }
+    LaunchedEffect(state.phase) {
+        val from = lastPhase
+        lastPhase = state.phase
+        if (state.phase == BattlePhase.FIGHT && (from == BattlePhase.COUNTDOWN || from == BattlePhase.REST)) voice.say("Go!")
     }
     LaunchedEffect(state.lastHit?.seq) {
         val hit = state.lastHit
-        if (hit != null && !state.finished) voice.say(if (hit.power) "Power strike!" else "${state.totalReps}")
+        if (hit != null && state.phase == BattlePhase.FIGHT) voice.say(if (hit.power) "Power strike!" else "${state.totalReps}")
     }
-    // Warnings the player needs without looking at the screen.
+    LaunchedEffect(state.wave) {
+        if (state.wave > 0 && !state.finished) {
+            voice.chime()
+            val move = if (state.monster.weakness.floor != state.config.waves[state.wave - 1].weakness.floor) {
+                "Move the phone, then ${state.monster.weakness.label}."
+            } else "${state.monster.weakness.label}."
+            voice.say("Monster down! Next, ${state.monster.name}. $move")
+        }
+    }
+    val rest = ceil(state.restMs / 1000f).toInt()
+    LaunchedEffect(rest, state.phase) {
+        if (state.phase == BattlePhase.REST && rest in 1..3) voice.announce("$rest")
+    }
     LaunchedEffect(state.shifts) {
-        if (state.shifts > 0) voice.say("It changed! Use ${state.type.weak.label}.")
+        if (state.shifts > 0 && state.phase == BattlePhase.FIGHT) voice.say("It changed! Use ${state.type.weak.label}.")
     }
+    LaunchedEffect(state.powerReady) { if (state.powerReady) voice.announce("Power ready!") }
     LaunchedEffect(state.regenerating) { if (state.regenerating) voice.say("It's healing. Keep moving!") }
-    LaunchedEffect(state.enraged) { if (state.enraged) voice.say("It's enraged!") }
+    LaunchedEffect(state.enraged) { if (state.enraged) voice.announce("It's enraged!") }
     LaunchedEffect(state.monsterAttacks) { if (state.monsterAttacks > 0) voice.hurt() }
     LaunchedEffect(state.finished) {
         if (state.finished) {
             voice.say(
-                when (state.phase) {
-                    BattlePhase.WON -> "Victory!"
-                    BattlePhase.LOST -> "Defeated."
+                when {
+                    state.config.gauntlet -> "Run over. ${state.kills} monsters down."
+                    state.phase == BattlePhase.WON -> "Victory!"
+                    state.phase == BattlePhase.LOST -> "Defeated."
                     else -> "Nice work. ${state.totalReps} reps."
                 }
             )
-            delay(1400)
+            delay(1600)
             onFinished(state.toResult(), controller.exercise)
         }
     }
@@ -189,6 +187,7 @@ fun BattleScreen(
             onResume = controller::resume,
             onEnd = controller::end,
             onFlip = { onFrontCamera(!save.frontCamera) },
+            onSkipRest = controller::skipRest,
         )
     }
 }
@@ -206,9 +205,9 @@ fun BattleHud(
     onResume: () -> Unit,
     onEnd: () -> Unit,
     onFlip: () -> Unit,
+    onSkipRest: () -> Unit = {},
 ) {
     val training = state.config.training
-    val monster = state.config.monster
 
     // Red flash around the screen when the monster lands a hit.
     val hurt = remember { Animatable(0f) }
@@ -229,6 +228,7 @@ fun BattleHud(
                 Spacer(Modifier.width(6.dp))
                 IconButton("ic_camera", "Switch camera", onFlip)
             }
+            if (!training) WaveStrip(state, exercise, Modifier.padding(top = 6.dp))
             HitText(state)
 
             // ---- Camera area: depth meter on the right, alerts in the middle ----
@@ -236,8 +236,8 @@ fun BattleHud(
                 DepthMeter(depth, exercise.color, Modifier.align(Alignment.CenterEnd))
                 ShiftAlert(state, Modifier.align(Alignment.TopCenter))
                 if (state.phase == BattlePhase.FIGHT && !tracking) {
-                    Panel(Modifier.align(Alignment.Center).padding(end = 34.dp), border = Palette.Gold) {
-                        Label("CAN'T SEE YOU", pixel(22.sp, Palette.Gold), Modifier.align(Alignment.CenterHorizontally), outline = Palette.Ink)
+                    Panel(Modifier.align(Alignment.Center).padding(end = 34.dp), border = Palette.Gold, padding = 10.dp) {
+                        Label("CAN'T SEE YOU", pixel(22.sp, Palette.Gold), Modifier.align(Alignment.CenterHorizontally), maxLines = 1, outline = Palette.Ink)
                         BodyText(exercise.cameraTip, color = Palette.Text, align = TextAlign.Center)
                         if (!training) BodyText("The monster waits while you are out of frame.", size = 12, align = TextAlign.Center)
                     }
@@ -247,12 +247,12 @@ fun BattleHud(
             // ---- Player ----
             Row(verticalAlignment = Alignment.Bottom) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    Label("${state.totalReps}", pixel(68.sp), outline = Palette.Ink)
-                    Label(" REPS", pixel(18.sp), Modifier.padding(bottom = 12.dp), outline = Palette.Ink)
+                    Label("${state.totalReps}", pixel(64.sp), maxLines = 1, outline = Palette.Ink)
+                    Label(" REPS", pixel(18.sp), Modifier.padding(bottom = 12.dp), maxLines = 1, outline = Palette.Ink)
                 }
                 if (state.combo >= 2) {
                     Column(horizontalAlignment = Alignment.End) {
-                        Label("${state.combo}x COMBO", pixel(24.sp, Palette.Gold), outline = Palette.Ink)
+                        Label("${state.combo}x COMBO", pixel(24.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
                         StatBar(state.comboTimeLeft, Palette.Gold, Modifier.width(120.dp), height = 10.dp, animate = false)
                         Spacer(Modifier.height(12.dp))
                     }
@@ -275,8 +275,8 @@ fun BattleHud(
                         )
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
-                            StatBar(state.heroHpFraction, Palette.Lime, Modifier.fillMaxWidth(), height = 22.dp) {
-                                Label("${state.heroHp} HP", pixel(12.sp), Modifier.align(Alignment.Center), outline = Palette.Ink)
+                            StatBar(state.heroHpFraction, if (state.heroHpFraction < 0.3f) Palette.Red else Palette.Lime, Modifier.fillMaxWidth(), height = 22.dp) {
+                                Label("${state.heroHp} HP", pixel(12.sp), Modifier.align(Alignment.Center), maxLines = 1, outline = Palette.Ink)
                             }
                             Spacer(Modifier.height(4.dp))
                             PowerMeter(state)
@@ -285,12 +285,13 @@ fun BattleHud(
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(exercise.attack.uppercase(), pixel(15.sp, exercise.color), Modifier.weight(1f), outline = Palette.Ink)
+                    Label(exercise.attack.uppercase(), pixel(15.sp, exercise.color), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
                     val mult = state.multiplier(exercise)
+                    val dmg = state.config.damage[exercise]?.let { "%.0f DMG".format(it * mult) } ?: ""
                     Label(
-                        when (mult) { 1.5f -> "SUPER EFFECTIVE"; 0.5f -> "RESISTED"; else -> "${state.config.baseDamage[exercise]} DMG" },
+                        when (mult) { 1.5f -> "SUPER EFFECTIVE  $dmg"; 0.5f -> "RESISTED  $dmg"; else -> dmg },
                         pixel(13.sp, when (mult) { 1.5f -> Palette.Lime; 0.5f -> Palette.Red; else -> Palette.TextDim }),
-                        outline = Palette.Ink,
+                        maxLines = 1, outline = Palette.Ink,
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -300,10 +301,11 @@ fun BattleHud(
 
         when (state.phase) {
             BattlePhase.COUNTDOWN -> Scrim {
-                Label("GET IN POSITION", pixel(24.sp, Palette.Gold), outline = Palette.Ink)
-                Label("${ceil(state.countdownMs / 1000f).toInt()}", pixel(120.sp), outline = Palette.Ink)
+                Label("GET IN POSITION", pixel(24.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
+                Label("${ceil(state.countdownMs / 1000f).toInt()}", pixel(110.sp), maxLines = 1, outline = Palette.Ink)
                 Sprite(exercise.art, Modifier.size(96.dp), frameMs = 550, tint = exercise.color)
-                Spacer(Modifier.height(8.dp))
+                Label(exercise.label.uppercase(), pixel(20.sp, exercise.color), maxLines = 1, outline = Palette.Ink)
+                Spacer(Modifier.height(6.dp))
                 BodyText(exercise.cameraTip, color = Palette.Text, size = 16, align = TextAlign.Center)
                 if (!training) {
                     Spacer(Modifier.height(14.dp))
@@ -314,33 +316,107 @@ fun BattleHud(
                     }
                 }
             }
+            BattlePhase.REST -> RestCard(state, onSkipRest)
             BattlePhase.PAUSED -> Scrim {
-                Panel(Modifier.width(280.dp)) {
-                    Label("PAUSED", pixel(30.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, outline = Palette.Ink)
+                Panel(Modifier.widthIn(max = 300.dp)) {
+                    Label("PAUSED", pixel(30.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1, outline = Palette.Ink)
                     Spacer(Modifier.height(4.dp))
                     BodyText("Catch your breath. Your combo resets.", Modifier.fillMaxWidth(), align = TextAlign.Center)
                     Spacer(Modifier.height(14.dp))
                     PixelButton("RESUME", onResume, Modifier.fillMaxWidth(), icon = "ic_play")
                     Spacer(Modifier.height(10.dp))
-                    PixelButton(if (training) "FINISH" else "RETREAT", onEnd, Modifier.fillMaxWidth(), color = Palette.PanelHi)
+                    PixelButton(
+                        when { training -> "FINISH"; state.config.gauntlet -> "END RUN"; else -> "RETREAT" },
+                        onEnd, Modifier.fillMaxWidth(), color = Palette.PanelHi,
+                    )
                 }
             }
-            BattlePhase.WON -> Scrim { Label("VICTORY!", pixel(56.sp, Palette.Gold), outline = Palette.Ink) }
-            BattlePhase.LOST -> Scrim { Label("DEFEATED", pixel(52.sp, Palette.Red), outline = Palette.Ink) }
-            BattlePhase.ENDED -> Scrim { Label("NICE WORK!", pixel(48.sp, Palette.Gold), outline = Palette.Ink) }
+            BattlePhase.WON -> Scrim { Label("VICTORY!", pixel(56.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink) }
+            BattlePhase.LOST -> Scrim {
+                if (state.config.gauntlet) {
+                    Label("RUN OVER", pixel(52.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
+                    Label("${state.kills} MONSTERS DOWN", pixel(22.sp), maxLines = 1, outline = Palette.Ink)
+                } else Label("DEFEATED", pixel(52.sp, Palette.Red), maxLines = 1, outline = Palette.Ink)
+            }
+            BattlePhase.ENDED -> Scrim { Label("NICE WORK!", pixel(48.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink) }
             BattlePhase.FIGHT -> Unit
         }
     }
 }
 
-/** Eight pips that fill with reps. When full, the next rep is a triple-damage power strike. */
+/**
+ * The breather between two monsters: who is next, which move beats it, and whether the phone
+ * has to be moved. The camera stays visible behind it so the player can line up.
+ */
+@Composable
+private fun RestCard(state: BattleState, onSkip: () -> Unit) {
+    val next = state.monster
+    val move = next.weakness
+    val moved = state.wave > 0 && state.config.waves[state.wave - 1].weakness.floor != move.floor
+    Scrim(alpha = 0.45f) {
+        Panel(Modifier.widthIn(max = 320.dp), border = Palette.Lime, padding = 12.dp) {
+            Label("MONSTER DOWN!", pixel(26.sp, Palette.Lime), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1, outline = Palette.Ink)
+            BodyText("You catch your breath and recover some health.", Modifier.fillMaxWidth(), align = TextAlign.Center, size = 13)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().pixelBox(Palette.Inset, bevel = false).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(64.dp), Alignment.Center) { Sprite(next.art, Modifier.size(64.dp), frame = 0) }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Label(if (next.boss) "BOSS INCOMING" else "NEXT UP", pixel(11.sp, if (next.boss) Palette.Red else Palette.TextDim), maxLines = 1)
+                    Label(next.name, pixel(18.sp, Palette.Title), maxLines = 1, outline = Palette.Ink)
+                    TypeBadge(state.type, Modifier.padding(top = 2.dp))
+                }
+                Label("${ceil(state.restMs / 1000f).toInt()}", pixel(44.sp), Modifier.padding(horizontal = 6.dp), maxLines = 1, outline = Palette.Ink)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Sprite(move.art, Modifier.size(56.dp), frameMs = 550, tint = move.color)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Label("USE ${move.label.uppercase()}", pixel(18.sp, move.color), maxLines = 1, outline = Palette.Ink)
+                    BodyText(if (moved) "Move the phone: ${move.cameraTip}" else move.cameraTip, size = 12, color = if (moved) Palette.Gold else Palette.TextDim)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            PixelButton("GO NOW", onSkip, Modifier.fillMaxWidth(), color = Palette.PanelHi, icon = "ic_play", height = 42.dp, fontSize = 16)
+        }
+    }
+}
+
+/** One pip per monster in the stage: beaten, being fought, or still to come. */
+@Composable
+private fun WaveStrip(state: BattleState, exercise: Exercise, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (state.config.gauntlet) {
+            Tag("GAUNTLET  WAVE ${state.wave + 1}", Palette.Purple)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                state.config.waves.forEachIndexed { i, m ->
+                    val color = when {
+                        i < state.wave || state.phase == BattlePhase.WON -> Palette.Lime
+                        i == state.wave -> Palette.Gold
+                        else -> Palette.Inset
+                    }
+                    Box(Modifier.size(width = if (m.boss) 30.dp else 22.dp, height = 14.dp).pixelBox(color, px = 2.dp, bevel = false), Alignment.Center) {
+                        if (m.boss) Sprite("ic_skull", Modifier.size(10.dp))
+                    }
+                }
+            }
+            Label("  ${(state.wave + 1).coerceAtMost(state.waveCount)}/${state.waveCount}", pixel(12.sp), maxLines = 1, outline = Palette.Ink)
+        }
+        Spacer(Modifier.weight(1f))
+        if (state.phase == BattlePhase.FIGHT) Tag("~${state.repsToGo(exercise)} REPS TO GO", Palette.PanelLo)
+    }
+}
+
+/** Pips that fill with reps. When full, the next rep is a power strike. */
 @Composable
 private fun PowerMeter(state: BattleState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Sprite("ic_bolt", Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            repeat(BattleConfig.POWER_MAX) { i ->
+            repeat(state.config.powerMax) { i ->
                 val lit = i < state.power
                 Box(
                     Modifier.weight(1f).height(12.dp).pixelBox(
@@ -350,7 +426,7 @@ private fun PowerMeter(state: BattleState) {
                 )
             }
         }
-        if (state.powerReady) Label("  POWER READY!", pixel(12.sp, Palette.Gold), outline = Palette.Ink)
+        if (state.powerReady) Label("  POWER READY!", pixel(12.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
     }
 }
 
@@ -366,7 +442,7 @@ private fun ShiftAlert(state: BattleState, modifier: Modifier) {
         }
         if (visible && state.phase == BattlePhase.FIGHT) {
             Panel(modifier.padding(end = 34.dp), border = Palette.Orange, padding = 8.dp) {
-                Label("SHAPE SHIFT!", pixel(20.sp, Palette.Orange), Modifier.align(Alignment.CenterHorizontally), outline = Palette.Ink)
+                Label("SHAPE SHIFT!", pixel(20.sp, Palette.Orange), Modifier.align(Alignment.CenterHorizontally), maxLines = 1, outline = Palette.Ink)
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TypeBadge(state.type)
                     Spacer(Modifier.width(10.dp))
@@ -378,28 +454,27 @@ private fun ShiftAlert(state: BattleState, modifier: Modifier) {
 }
 
 @Composable
-private fun Scrim(content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) { content() }
-}
-
-@Composable
 private fun MonsterPanel(state: BattleState, modifier: Modifier) {
-    val monster = state.config.monster
+    val monster = state.monster
     val training = state.config.training
-    Panel(modifier, border = if (state.enraged) Palette.Red else Palette.Ink, padding = 6.dp) {
+    val danger = state.charge > 0.75f || state.enraged
+    // Hits and attacks are counted across the whole stage; a new monster starts from zero, so it
+    // does not flinch or swing because of what happened to the one before it.
+    val hitsBefore = remember(state.wave) { state.lastHit?.seq ?: 0 }
+    val attacksBefore = remember(state.wave) { state.monsterAttacks }
+    Panel(modifier, border = if (state.enraged) Palette.Red else if (monster.boss) Palette.Gold else Palette.Ink, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(64.dp).pixelBox(Palette.Inset, bevel = false, px = 2.dp), Alignment.Center) {
-                MonsterActor(
-                    monster.art, Modifier.size(56.dp),
-                    flying = !training && state.type == MonsterType.FLYING,
-                    hitKey = state.lastHit?.seq ?: 0,
-                    attackKey = state.monsterAttacks,
-                    dead = state.phase == BattlePhase.WON,
-                )
+                // Keyed by wave so a new monster starts fresh instead of inheriting a death pose.
+                key(state.wave) {
+                    MonsterActor(
+                        monster.art, Modifier.size(56.dp),
+                        flying = !training && state.type == MonsterType.FLYING,
+                        hitKey = (state.lastHit?.seq ?: 0) - hitsBefore,
+                        attackKey = state.monsterAttacks - attacksBefore,
+                        dead = state.phase == BattlePhase.WON,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -409,33 +484,33 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
                 }
                 Spacer(Modifier.height(3.dp))
                 if (training) {
-                    BodyText("Free training. Reps earn XP.", size = 12)
+                    BodyText("Free training. Reps earn a little XP.", size = 12)
                 } else {
                     StatBar(state.monsterHpFraction, Palette.Red, Modifier.fillMaxWidth(), height = 20.dp) {
-                        Label("${state.monsterHp}", pixel(12.sp), Modifier.align(Alignment.Center), outline = Palette.Ink)
+                        Label("${state.monsterHp}", pixel(12.sp), Modifier.align(Alignment.Center), maxLines = 1, outline = Palette.Ink)
                     }
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Sprite("ic_sword", Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        StatBar(
-                            state.charge, if (state.charge > 0.75f || state.enraged) Palette.Red else Palette.Gold,
-                            Modifier.weight(1f), height = 10.dp, animate = false,
-                        )
+                        StatBar(state.charge, if (danger) Palette.Red else Palette.Gold, Modifier.weight(1f), height = 10.dp, animate = false)
                     }
                 }
             }
         }
         if (!training) {
-            Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Sprite("ic_up", Modifier.size(14.dp))
                 Sprite(state.type.weak.art, Modifier.size(22.dp), frame = 1, tint = state.type.weak.color)
                 Sprite("ic_down", Modifier.size(14.dp))
                 Sprite(state.type.resist.art, Modifier.size(22.dp), frame = 1, tint = state.type.resist.color)
                 Spacer(Modifier.weight(1f))
-                state.shiftInSeconds?.let { Tag("SHIFTS IN $it", if (it <= 5) Palette.Orange else Palette.Purple) }
-                if (state.regenerating) Tag("HEALING", Palette.Lime)
-                if (state.enraged) Tag("ENRAGED", Palette.Red)
+                when {
+                    state.regenerating -> Tag("HEALING", Palette.Lime)
+                    state.enraged -> Tag("ENRAGED", Palette.Red)
+                    state.guarding -> Tag("GUARD UP", Palette.Cyan)
+                    state.shiftInSeconds != null -> state.shiftInSeconds?.let { Tag("SHIFTS IN $it", if (it <= 5) Palette.Orange else Palette.Purple) }
+                }
             }
         }
     }
@@ -444,7 +519,7 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
 /** Damage number that floats up and fades after each rep. */
 @Composable
 private fun HitText(state: BattleState) {
-    Box(Modifier.fillMaxWidth().height(46.dp), Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(44.dp), Alignment.Center) {
         val hit = state.lastHit ?: return@Box
         key(hit.seq) {
             val t = remember { Animatable(0f) }
@@ -453,64 +528,20 @@ private fun HitText(state: BattleState) {
                 hit.power -> Palette.Cyan
                 hit.perfect -> Palette.Gold
                 hit.weak -> Palette.Lime
-                hit.resisted -> Palette.TextDim
+                hit.resisted || hit.blocked -> Palette.TextDim
                 else -> Palette.Text
             }
             Row(Modifier.offset(y = (12 - 24 * t.value).dp).alpha(1f - t.value * t.value), verticalAlignment = Alignment.CenterVertically) {
                 Label(
                     (if (state.config.training) "+" else "-") + hit.damage,
-                    pixel((if (hit.power) 40 else if (hit.perfect) 32 else 26).sp, color), outline = Palette.Ink,
+                    pixel((if (hit.power) 40 else if (hit.perfect) 32 else 26).sp, color), maxLines = 1, outline = Palette.Ink,
                 )
                 val note = listOfNotNull(
                     "POWER STRIKE".takeIf { hit.power }, "PERFECT".takeIf { hit.perfect },
-                    "SUPER".takeIf { hit.weak }, "RESISTED".takeIf { hit.resisted },
+                    "SUPER".takeIf { hit.weak }, "RESISTED".takeIf { hit.resisted }, "BLOCKED".takeIf { hit.blocked },
                 ).joinToString(" + ")
-                if (note.isNotEmpty()) Label("  $note!", pixel(15.sp, color), outline = Palette.Ink)
+                if (note.isNotEmpty()) Label("  $note!", pixel(15.sp, color), maxLines = 1, outline = Palette.Ink)
             }
         }
-    }
-}
-
-/** Vertical gauge of how deep the current rep is, with a notch at the depth that counts. */
-@Composable
-private fun DepthMeter(depth: Float, color: Color, modifier: Modifier) {
-    val reached = depth >= RepCounter.ENTER
-    Box(modifier.width(28.dp).height(220.dp).pixelBox(Palette.Inset, bevel = false).padding(5.dp)) {
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(depth.coerceIn(0f, 1f))
-                .background(if (reached) Palette.Lime else color)
-        )
-        Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(1f - RepCounter.ENTER),
-            contentAlignment = Alignment.BottomCenter,
-        ) { Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White)) }
-    }
-}
-
-@Composable
-private fun CameraPermission(deniedOnce: Boolean, onAllow: () -> Unit, onSettings: () -> Unit, onBack: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Sprite("ic_camera", Modifier.size(72.dp), tint = Palette.Lime)
-        Spacer(Modifier.height(16.dp))
-        Label("Camera needed", pixel(28.sp, Palette.Title), outline = Palette.Ink)
-        Spacer(Modifier.height(8.dp))
-        BodyText(
-            "BuffUp watches your movement to count reps. Video stays on this phone and is never recorded or uploaded.",
-            align = TextAlign.Center, size = 16,
-        )
-        Spacer(Modifier.height(24.dp))
-        PixelButton("ALLOW CAMERA", onAllow, Modifier.fillMaxWidth(), height = 56.dp)
-        if (deniedOnce) {
-            Spacer(Modifier.height(10.dp))
-            BodyText("If nothing happens, allow the camera for BuffUp in system settings.", align = TextAlign.Center, size = 13)
-            Spacer(Modifier.height(10.dp))
-            PixelButton("OPEN SETTINGS", onSettings, Modifier.fillMaxWidth(), color = Palette.PanelHi)
-        }
-        Spacer(Modifier.height(10.dp))
-        PixelButton("BACK", onBack, Modifier.fillMaxWidth(), color = Palette.PanelHi, icon = "ic_back")
     }
 }

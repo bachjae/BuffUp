@@ -3,9 +3,8 @@
 
 Characters and monsters come from tools/lpc/build.py. This script makes everything else:
 relics are procedural (see zzsprite.py), icons are drawn here as character grids, and exercise
-pictograms and zone scenes are drawn with simple geometry.
+pictograms are drawn with simple geometry. Backdrops come from tools/scenes/build.py.
 """
-import math
 import os
 import sys
 
@@ -44,7 +43,7 @@ def save(name, img):
 RELICS = {
     "r_gauntlets": (301, 0), "r_boots": (305, 25), "r_belt": (311, 350), "r_band": (318, 190),
     "r_charm": (322, 340), "r_hourglass": (327, 50), "r_coin": (333, 45), "r_lens": (340, 280),
-    "r_plate": (346, 215),
+    "r_plate": (346, 215), "r_wind": (352, 150), "r_bracer": (359, 230), "r_drum": (365, 15),
 }
 
 
@@ -185,6 +184,22 @@ ICONS = {
         "....wwww....", "...wwwwww...", "...wwwwww...", "...wwwwww...", "....wwww....", "............",
         "..wwwwwwww..", ".wwwwwwwwww.", "wwwwwwwwwwww", "wwwwwwwwwwww", "wwwwwwwwwwww", "............",
     ]),
+    "ic_tower": ({}, [
+        ".w.ww.ww.w..", ".wwwwwwwww..", ".wwwwwwwww..", "..wwwwwww...", "..ww.wwww...", "..wwwwwww...",
+        "..wwww.ww...", "..wwwwwww...", "..www.www...", ".www...www..", ".www...www..", "wwwwwwwwwww.",
+    ]),
+    "ic_clock": ({}, [
+        "....wwww....", "..wwwwwwww..", ".www....www.", ".ww..w...ww.", "ww...w....ww", "ww...w....ww",
+        "ww...www..ww", "ww........ww", ".ww......ww.", ".www....www.", "..wwwwwwww..", "....wwww....",
+    ]),
+    "ic_dumbbell": ({}, [
+        "............", "............", ".ww......ww.", "www......www", "www......www", "wwwwwwwwwwww",
+        "wwwwwwwwwwww", "www......www", "www......www", ".ww......ww.", "............", "............",
+    ]),
+    "ic_gear": ({}, [
+        "....wwww....", ".ww.wwww.ww.", ".wwwwwwwwww.", "..wwwwwwww..", "wwww....wwww", "wwww....wwww",
+        "wwww....wwww", "wwww....wwww", "..wwwwwwww..", ".wwwwwwwwww.", ".ww.wwww.ww.", "....wwww....",
+    ]),
     "ic_shop": ({}, [
         "....wwww....", "...w....w...", "...w....w...", ".wwwwwwwwww.", ".wwwwwwwwww.", ".ww.wwww.ww.",
         ".wwwwwwwwww.", ".wwwwwwwwww.", ".wwwwwwwwww.", ".wwwwwwwwww.", ".wwwwwwwwww.", "............",
@@ -233,131 +248,6 @@ def pictograms():
     save("ex_jack", strip([closed, star]))
 
 
-# ---- Zone scenes -----------------------------------------------------------------------------
-# Backdrops the hero and monster stand in. The ground starts at GROUND and characters are
-# placed on the path, so every scene shares the same horizon.
-
-SCENE_W, SCENE_H, GROUND = 144, 96, 62
-
-
-class Canvas:
-    def __init__(self, seed):
-        self.img = Image.new("RGBA", (SCENE_W, SCENE_H), (0, 0, 0, 255))
-        self.px = self.img.load()
-        self.rng = Rng(seed)
-
-    def put(self, x, y, color):
-        if 0 <= x < SCENE_W and 0 <= y < SCENE_H:
-            self.px[int(x), int(y)] = rgb(color)
-
-    def rect(self, x0, y0, x1, y1, color):
-        for y in range(int(y0), int(y1) + 1):
-            for x in range(int(x0), int(x1) + 1):
-                self.put(x, y, color)
-
-    def sky(self, bands, bottom=GROUND):
-        for y in range(bottom + 1):
-            i = min(len(bands) - 1, y * len(bands) // (bottom + 1))
-            # Dither the row just above each band change so the steps read as a gradient.
-            nxt = min(len(bands) - 1, (y + 2) * len(bands) // (bottom + 1))
-            for x in range(SCENE_W):
-                self.put(x, y, bands[nxt] if nxt != i and (x + y) % 2 == 0 else bands[i])
-
-    def ridge(self, base, amp, freq, color, cap=None, jag=0.0, bottom=GROUND):
-        phase = self.rng.next(6.28)
-        for x in range(SCENE_W):
-            top = base - amp * (0.6 * math.sin(x * freq + phase) + 0.4 * math.sin(x * freq * 2.3 + phase * 2))
-            top -= jag * abs(((x * freq * 3 + phase) % 2) - 1) * amp
-            top = int(top)
-            for y in range(top, bottom + 1):
-                self.put(x, y, cap if cap and y < top + 3 and top < base - amp * 0.35 else color)
-
-    def cloud(self, cx, cy, w, color, shade):
-        for dx in range(-w, w + 1):
-            h = int(3 * math.cos(dx / w * 1.4) + 1.5 + (dx % 3 == 0))
-            for dy in range(-h, 2):
-                self.put(cx + dx, cy + dy, shade if dy >= 0 else color)
-
-    def pine(self, x, base, h, color, shade):
-        for i in range(h):
-            half = 1 + (i % 4) + i // 5
-            for dx in range(-half, half + 1):
-                self.put(x + dx, base - h + i, shade if dx > 0 else color)
-        self.rect(x, base, x, base + 1, "#4A2E18")
-
-    def ground(self, top, edge, body, deep, path, path_edge):
-        self.rect(0, GROUND, SCENE_W, SCENE_H, body)
-        self.rect(0, GROUND, SCENE_W, GROUND + 1, top)
-        for x in range(SCENE_W):
-            if self.rng.next() < .35:
-                self.put(x, GROUND - 1, top)
-            if self.rng.next() < .2:
-                self.put(x, GROUND + 2, edge)
-        self.rect(0, GROUND + 12, SCENE_W, GROUND + 21, path)
-        self.rect(0, GROUND + 12, SCENE_W, GROUND + 12, path_edge)
-        self.rect(0, GROUND + 22, SCENE_W, GROUND + 22, path_edge)
-        self.rect(0, GROUND + 27, SCENE_W, SCENE_H, deep)
-        for _ in range(60):
-            self.put(self.rng.next(SCENE_W), GROUND + 13 + self.rng.next(8), path_edge)
-
-    def scatter(self, n, colors, y0, y1):
-        for _ in range(n):
-            self.put(self.rng.next(SCENE_W), y0 + self.rng.next(y1 - y0), colors[int(self.rng.next(len(colors)))])
-
-
-def scenes():
-    c = Canvas(7)  # Sluggard Meadow: bright day
-    c.sky(["#4FA8F0", "#63B6F5", "#7CC6F8", "#9AD6FA", "#BDE6FB"])
-    c.cloud(24, 14, 11, "#FFFFFF", "#D6ECFB"); c.cloud(92, 24, 8, "#FFFFFF", "#D6ECFB"); c.cloud(128, 10, 7, "#FFFFFF", "#D6ECFB")
-    c.ridge(40, 16, .055, "#7C8CC8", cap="#EEF4FF", jag=.5)
-    c.ridge(50, 9, .09, "#5E78B0")
-    for x in range(-2, SCENE_W + 6, 7):
-        c.pine(x + int(c.rng.next(3)), GROUND - 1, 12 + int(c.rng.next(8)), "#2F7D54", "#215E3F")
-    c.ground("#8EE07A", "#4FA85A", "#5DBB63", "#3F8F4E", "#D9AE7A", "#B48A58")
-    c.scatter(26, ["#FFE14A", "#FF8FB0", "#FFFFFF"], GROUND + 3, GROUND + 11)
-    c.scatter(30, ["#4FA85A", "#8EE07A"], GROUND + 23, SCENE_H)
-    save("zone_meadow", c.img)
-
-    c = Canvas(19)  # Cramp Caverns: glowing dark
-    c.sky(["#120C24", "#181030", "#1E143C", "#261A4A", "#2E2058"])
-    c.ridge(44, 12, .07, "#241A44", jag=.8)
-    for x in range(0, SCENE_W, 9):   # stalactites
-        h = 6 + int(c.rng.next(16))
-        for i in range(h):
-            half = max(0, (h - i) // 4)
-            c.rect(x - half, i, x + half, i, "#0E091C")
-    for _ in range(9):               # crystals
-        x, h = int(c.rng.next(SCENE_W)), 4 + int(c.rng.next(7))
-        col, lit = (("#5CE1FF", "#C8F6FF") if c.rng.next() < .5 else ("#B07CFF", "#E4D2FF"))
-        for i in range(h):
-            c.rect(x - (i > h // 3), GROUND - i, x + (i > h // 3), GROUND - i, col)
-        c.rect(x, GROUND - h, x, GROUND - 2, lit)
-    c.ground("#6A58A0", "#3A2E66", "#473A78", "#2C2250", "#5A4C8C", "#3E3268")
-    c.scatter(18, ["#5CE1FF", "#B07CFF"], GROUND + 3, GROUND + 11)
-    c.scatter(24, ["#3A2E66", "#6A58A0"], GROUND + 23, SCENE_H)
-    c.scatter(22, ["#8B5CFF", "#5CE1FF"], 6, 44)
-    save("zone_cavern", c.img)
-
-    c = Canvas(31)  # Mount Burnout: volcanic dusk
-    c.sky(["#2A0C2E", "#5A1436", "#96243A", "#D4502E", "#F2913D", "#FFC864"])
-    c.cloud(30, 16, 10, "#6A2A48", "#4A1A38"); c.cloud(110, 22, 9, "#6A2A48", "#4A1A38")
-    for x in range(SCENE_W):         # volcano cone with a glowing crater
-        d = abs(x - 78)
-        top = 18 + int(d * 0.85) if d > 7 else 24 - d // 3
-        for y in range(top, GROUND + 1):
-            c.put(x, y, "#3A1830" if (x + y) % 9 else "#4A2038")
-        if d <= 7:
-            c.rect(x, top - 1, x, top, "#FFB03D" if d < 5 else "#FF5A2E")
-    for y in range(24, GROUND):      # lava stream
-        c.rect(77 + int(2 * math.sin(y * .35)), y, 79 + int(2 * math.sin(y * .35)), y, "#FF7A2E" if y % 3 else "#FFD23D")
-    c.ridge(54, 8, .11, "#2A1226", jag=.9)
-    c.ground("#8A4050", "#4A2030", "#5E2A3C", "#3A1626", "#7A4A46", "#4E2A2E")
-    c.scatter(26, ["#FF7A2E", "#FFD23D"], GROUND + 3, GROUND + 11)
-    c.scatter(24, ["#4A2030", "#8A4050"], GROUND + 23, SCENE_H)
-    c.scatter(26, ["#FFD23D", "#FF7A2E"], 4, 50)
-    save("zone_mountain", c.img)
-
-
 # ---- App icon --------------------------------------------------------------------------------
 
 def default_hero():
@@ -395,6 +285,5 @@ if __name__ == "__main__":
     relics()
     icons()
     pictograms()
-    scenes()
     app_icon()
     print(f"wrote {len(os.listdir(OUT))} images to {os.path.relpath(OUT)}")

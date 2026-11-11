@@ -85,16 +85,16 @@ fun WardrobeScreen(
     val shown = preview?.let { save.look.with(it) } ?: save.look
 
     Column(Modifier.fillMaxSize()) {
-        Scene("scene_town", Modifier.fillMaxWidth().height(270.dp)) { ground ->
+        Scene("scene_town", Modifier.fillMaxWidth().height(240.dp)) { ground ->
             Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton("ic_back", "Back", onBack)
                 Spacer(Modifier.width(10.dp))
-                Label("WARDROBE", pixel(24.sp), Modifier.weight(1f), outline = Palette.Ink)
+                Label("WARDROBE", pixel(24.sp), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
                 Counter("ic_coin", "${save.gold}", color = Palette.Gold)
             }
             Box(Modifier.align(BiasAlignment(0f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 90.dp, height = 14.dp).offset(y = 4.dp))
-                HeroActor(shown, Modifier.size(156.dp))
+                HeroActor(shown, Modifier.size(136.dp))
             }
         }
         Row(Modifier.fillMaxWidth().background(Palette.Ink).padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -158,7 +158,7 @@ private fun ItemCard(save: GameSave, item: Cosmetic, onBuy: () -> Unit) {
     Panel(Modifier.fillMaxWidth(), padding = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Label(item.name, pixel(18.sp, Palette.Title), outline = Palette.Ink)
+                Label(item.name, pixel(18.sp, Palette.Title), maxLines = 1, outline = Palette.Ink)
                 BodyText(item.perk ?: "Looks only. No effect in battle.", color = if (item.perk != null) Palette.Lime else Palette.TextDim, size = 13)
                 if (!owned) {
                     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
