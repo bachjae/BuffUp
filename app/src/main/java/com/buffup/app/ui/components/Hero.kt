@@ -218,6 +218,8 @@ fun Scene(art: String, modifier: Modifier = Modifier, dim: Float = 0f, content: 
         Canvas(Modifier.matchParentSize()) {
             if (painted != null) drawPainted(painted, size.height * (1 - GROUND * 0.55f)) else drawBackdrop(art)
             if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
+            // A soft shade along the top keeps titles and counters readable over bright skies.
+            if (painted != null) drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent), 0f, size.height * 0.35f))
             // Fade the bottom into the app's background so the scene sits in the page.
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Palette.Bg.copy(alpha = 0.55f)), size.height * 0.9f, size.height))
         }
