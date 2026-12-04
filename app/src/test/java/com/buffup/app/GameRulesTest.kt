@@ -210,10 +210,10 @@ class GameRulesTest {
         s = s.rep(Exercise.SQUAT, false) // super effective x1.5
         assertEquals((squat * 1.5f).roundToInt(), s.lastHit!!.damage)
         assertTrue(s.lastHit!!.weak)
-        s = s.rep(Exercise.SQUAT, true) // perfect x1.5, combo 2 x1.05
-        assertEquals((squat * 1.5f * 1.5f * 1.05f).roundToInt(), s.lastHit!!.damage)
-        s = s.rep(Exercise.JACK, false) // resisted x0.5, combo 3 x1.10
-        assertEquals((jack * 0.5f * 1.1f).roundToInt(), s.lastHit!!.damage)
+        s = s.rep(Exercise.SQUAT, true) // perfect x1.5, combo 2 x1.03
+        assertEquals((squat * 1.5f * 1.5f * 1.03f).roundToInt(), s.lastHit!!.damage)
+        s = s.rep(Exercise.JACK, false) // resisted x0.5, combo 3 x1.06
+        assertEquals((jack * 0.5f * 1.06f).roundToInt(), s.lastHit!!.damage)
         assertTrue(s.lastHit!!.resisted)
         assertEquals(3, s.combo)
     }
