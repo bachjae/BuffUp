@@ -3,6 +3,7 @@ package com.buffup.app
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -57,7 +58,9 @@ class AppFlowTest {
         tap("BATTLE")
         await("LINEUP")
         await("Couch Blob")
-        tap("FIGHT")
+        // Home has its own FIGHT button under the briefing; press the briefing's.
+        compose.onAllNodesWithText("FIGHT").onLast().performClick()
+        compose.waitForIdle()
         await("Camera needed")
         tap("BACK")
         await("DEFEATED")
