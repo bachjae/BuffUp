@@ -20,7 +20,7 @@ private val PICTURES = mapOf(
     "r_bracer" to R.drawable.r_bracer, "r_drum" to R.drawable.r_drum, "r_plate" to R.drawable.r_plate,
     "ty_flying" to R.drawable.ty_flying, "ty_heavy" to R.drawable.ty_heavy,
     "ty_armored" to R.drawable.ty_armored, "ty_slippery" to R.drawable.ty_slippery,
-   
+    "ex_pushup" to R.drawable.ex_pushup, "ex_squat" to R.drawable.ex_squat, "ex_situp" to R.drawable.ex_situp, "ex_jack" to R.drawable.ex_jack,
     "ic_coin" to R.drawable.ic_coin, "ic_heart" to R.drawable.ic_heart,
     "ic_star" to R.drawable.ic_star, "ic_flame" to R.drawable.ic_flame, "ic_bolt" to R.drawable.ic_bolt,
     "ic_trophy" to R.drawable.ic_trophy, "ic_skull" to R.drawable.ic_skull, "ic_chest" to R.drawable.ic_chest,
@@ -30,7 +30,6 @@ private val PICTURES = mapOf(
 
 /** Single-colour icons, drawn white unless tinted. */
 private val SYMBOLS = mapOf(
-    "ex_pushup" to R.drawable.ex_pushup, "ex_squat" to R.drawable.ex_squat, "ex_situp" to R.drawable.ex_situp, "ex_jack" to R.drawable.ex_jack,
     "ic_lock" to R.drawable.ic_lock, "ic_check" to R.drawable.ic_check, "ic_pause" to R.drawable.ic_pause,
     "ic_play" to R.drawable.ic_play, "ic_camera" to R.drawable.ic_camera, "ic_sound" to R.drawable.ic_sound,
     "ic_sound_off" to R.drawable.ic_sound_off, "ic_back" to R.drawable.ic_back,
@@ -69,6 +68,7 @@ fun Sprite(
 ) {
     Image(
         painterResource(artRes(art)), contentDescription = null, modifier = modifier,
-        colorFilter = tint?.let { ColorFilter.tint(it) },
+        // Exercise art is a posed figure already dressed in the exercise's colour, so never recolour it.
+        colorFilter = tint?.takeUnless { art.startsWith("ex_") }?.let { ColorFilter.tint(it) },
     )
 }

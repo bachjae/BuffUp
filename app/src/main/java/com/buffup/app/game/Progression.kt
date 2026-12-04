@@ -90,7 +90,7 @@ object Progression {
 
     fun GameSave.perfectMultiplier(): Float = if (GameData.RELIC_LENS in relics) 2f else 1.5f
 
-    fun comboMultiplier(combo: Int): Float = 1f + 0.05f * (combo - 1).coerceIn(0, 10)
+    fun comboMultiplier(combo: Int): Float = 1f + 0.03f * (combo - 1).coerceIn(0, 10)
 
     private fun GameSave.cleared(stageId: Int): Boolean = (stageStars[stageId] ?: 0) > 0
 

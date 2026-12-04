@@ -82,6 +82,7 @@ import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Inset
 import com.buffup.app.ui.components.Label
+import com.buffup.app.ui.components.iconTile
 import com.buffup.app.ui.components.MonsterActor
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
@@ -174,11 +175,11 @@ fun HomeScreen(
             if (save.freezeNotice > 0) FreezeNotice(save, actions.dismissFreezeNotice)
             TodayCard(save, today, onFight = { onStage(stage) }, onLog = onLog, onLoot = { loot = actions.claimLoot() })
             if (!save.calibrated) CalibrateCard(actions.fitnessTest)
-            SectionTitle("Next fight")
+            SectionTitle("Next fight", color = Palette.Red)
             StageCard(save, stage, onStage)
-            SectionTitle("Weekly raid")
+            SectionTitle("Weekly raid", color = Palette.Purple)
             RaidCard(save, today, actions.claimRaid)
-            SectionTitle("This week")
+            SectionTitle("This week", color = Palette.Cyan)
             WeekStrip(save, today)
             Spacer(Modifier.height(4.dp))
         }
@@ -321,7 +322,7 @@ fun RaidCard(save: GameSave, today: Long, onClaim: () -> Unit) {
     val daysLeft = 7 - Math.floorMod(today + 3, 7L).toInt()
     Panel(Modifier.fillMaxWidth(), border = if (save.raidReady(today)) Palette.Gold else Palette.Ink, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(70.dp).pixelBox(Palette.Inset, bevel = false), Alignment.Center) {
+            Box(Modifier.size(70.dp).iconTile(Palette.Purple), Alignment.Center) {
                 MonsterActor(boss.art, Modifier.size(58.dp), dead = save.raidDown(today))
             }
             Spacer(Modifier.width(12.dp))
@@ -485,7 +486,7 @@ private fun StageCard(save: GameSave, stage: Stage, onStage: (Stage) -> Unit) {
     val m = stage.mob
     Panel(Modifier.fillMaxWidth().clickable(role = Role.Button) { onStage(stage) }, border = if (stage.isBoss) Palette.Red else Palette.Ink, padding = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(68.dp).pixelBox(Palette.Inset, bevel = false), Alignment.Center) {
+            Box(Modifier.size(68.dp).iconTile(if (stage.isBoss) Palette.Red else Palette.Orange), Alignment.Center) {
                 Sprite(m.art, Modifier.size(60.dp))
             }
             Spacer(Modifier.width(10.dp))
@@ -524,7 +525,9 @@ private fun QuestRow(save: GameSave, quest: Quest, onClaim: (Quest) -> Unit) {
     val claimed = quest.id in save.questsClaimed
     val progress = save.questProgress(quest)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Sprite(quest.art, Modifier.size(30.dp), frame = 1)
+        Box(Modifier.size(42.dp).iconTile(quest.exercise?.color ?: Palette.PanelHi, px = 2.dp), Alignment.Center) {
+            Sprite(quest.art, Modifier.size(34.dp), frame = 1)
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Label(quest.title, pixel(15.sp, if (claimed) Palette.TextDim else Palette.Text), maxLines = 1, outline = Palette.Ink)

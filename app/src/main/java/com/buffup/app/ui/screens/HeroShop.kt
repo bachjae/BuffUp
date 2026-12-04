@@ -59,6 +59,7 @@ import com.buffup.app.ui.components.GroundShadow
 import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.Inset
 import com.buffup.app.ui.components.Label
+import com.buffup.app.ui.components.iconTile
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Scene
@@ -118,7 +119,7 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SectionTitle("This week")
+            SectionTitle("This week", color = Palette.Cyan)
             WeekChart(save, today)
 
             if (save.bests.isNotEmpty()) {
@@ -126,7 +127,7 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
                 LiftProgress(save) { chart = it }
             }
 
-            SectionTitle("Stats")
+            SectionTitle("Stats", color = Palette.Orange)
             Panel(Modifier.fillMaxWidth()) {
                 Exercise.entries.forEachIndexed { i, ex ->
                     if (i > 0) Spacer(Modifier.height(12.dp))
@@ -162,10 +163,10 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
                 )
             }
 
-            SectionTitle("Fitness level")
+            SectionTitle("Fitness level", color = Palette.Red)
             FitnessCard(save, actions)
 
-            SectionTitle("Records")
+            SectionTitle("Records", color = Palette.Gold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Record("ic_map", "$cleared", "Stages cleared", Modifier.weight(1f))
                 Record("ic_star", "${save.stageStars.values.sum()} / ${cleared * 3}", "Stars", Modifier.weight(1f))
@@ -548,12 +549,13 @@ fun ShopScreen(save: GameSave, onBuy: (Relic) -> Unit) {
             Counter("ic_coin", "${save.gold}", color = Palette.Gold)
         }
         BodyText("Relics are permanent power-ups. Outfits and weapons live in Hero → Customize.")
-        GameData.relics.forEach { relic ->
+        val glows = listOf(Palette.Orange, Palette.Cyan, Palette.Red, Palette.Purple, Palette.Gold, Palette.Lime)
+        GameData.relics.forEachIndexed { i, relic ->
             val owned = relic.id in save.relics
             Panel(Modifier.fillMaxWidth(), color = if (owned) Palette.PanelLo else Palette.Panel, padding = 10.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(60.dp).pixelBox(Palette.Inset, bevel = false), Alignment.Center) {
-                        Sprite(relic.art, Modifier.size(50.dp))
+                    Box(Modifier.size(60.dp).iconTile(glows[i % glows.size]), Alignment.Center) {
+                        Sprite(relic.art, Modifier.size(52.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

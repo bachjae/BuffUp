@@ -59,6 +59,7 @@ import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Label
+import com.buffup.app.ui.components.iconTile
 import com.buffup.app.ui.components.MonsterActor
 import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.components.Panel
@@ -477,7 +478,7 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
     val attacksBefore = remember(state.wave) { state.monsterAttacks }
     Panel(modifier, border = if (state.enraged) Palette.Red else if (monster.boss) Palette.Gold else Palette.Ink, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(64.dp).pixelBox(Palette.Inset, bevel = false, px = 2.dp), Alignment.Center) {
+            Box(Modifier.size(64.dp).iconTile(if (monster.boss) Palette.Gold else Palette.Red, px = 2.dp), Alignment.Center) {
                 // Keyed by wave so a new monster starts fresh instead of inheriting a death pose.
                 key(state.wave) {
                     MonsterActor(

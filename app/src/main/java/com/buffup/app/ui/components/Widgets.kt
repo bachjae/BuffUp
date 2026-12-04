@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -119,12 +120,48 @@ fun Modifier.barBackground(): Modifier = drawBehind {
     drawRect(Color.White.copy(alpha = 0.12f), Offset(0f, o), Size(size.width, 1.dp.toPx()))
 }
 
-/** The top-to-bottom wash behind every screen: a lit indigo sky fading to deep navy. */
+/**
+ * The wash behind every screen: a lit indigo sky fading to deep navy, warmed by a violet glow
+ * at the top and a cyan one lower down, with faint diagonal stripes so large areas never read
+ * as flat fill.
+ */
 fun Modifier.gameBackground(): Modifier = drawBehind {
-    drawRect(Brush.verticalGradient(listOf(Palette.BgTop, Palette.Bg, Palette.Bg), 0f, size.height))
-    drawCircle(
-        Brush.radialGradient(listOf(Color(0x332F5BFF), Color.Transparent), Offset(size.width / 2, 0f), size.width),
-        size.width, Offset(size.width / 2, 0f),
+    val w = size.width
+    val h = size.height
+    drawRect(Brush.verticalGradient(listOf(Palette.BgTop, Palette.Bg, Color(0xFF0F1533)), 0f, h))
+    drawCircle(Brush.radialGradient(listOf(Color(0x4D7A4DFF), Color.Transparent), Offset(w * 0.15f, 0f), w * 0.9f), w * 0.9f, Offset(w * 0.15f, 0f))
+    drawCircle(Brush.radialGradient(listOf(Color(0x2633B5FF), Color.Transparent), Offset(w, h * 0.55f), w * 0.8f), w * 0.8f, Offset(w, h * 0.55f))
+    val step = 26.dp.toPx()
+    val stripe = Color.White.copy(alpha = 0.03f)
+    val sw = 9.dp.toPx()
+    var x = -h
+    while (x < w) {
+        drawLine(stripe, Offset(x, h), Offset(x + h, 0f), sw)
+        x += step
+    }
+}
+
+/**
+ * A glowing tile that frames a picture: an outlined square lit from its centre in [color], so
+ * each item or monster sits on its own coloured light instead of a grey hole.
+ */
+fun Modifier.iconTile(color: Color, px: Dp = Px): Modifier = drawBehind {
+    val rad = CornerRadius(px.toPx() * 4f)
+    val o = 2.dp.toPx()
+    drawRoundRect(Palette.Ink.copy(alpha = 0.5f), Offset(0f, 2.dp.toPx()), size, rad)
+    drawRoundRect(Palette.Ink, cornerRadius = rad)
+    val inner = Size(size.width - 2 * o, size.height - 2 * o)
+    val r = CornerRadius(rad.x - o)
+    drawRoundRect(
+        Brush.radialGradient(
+            listOf(lerp(color, Color.White, 0.25f), color, lerp(color, Palette.Ink, 0.55f)),
+            Offset(size.width / 2, size.height * 0.42f), size.maxDimension * 0.62f,
+        ),
+        Offset(o, o), inner, r,
+    )
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f), Color.Transparent), o, size.height * 0.45f),
+        Offset(o, o), Size(inner.width, size.height * 0.4f), r,
     )
 }
 
@@ -153,13 +190,15 @@ fun Modifier.pixelBox(
             inner += 2.5.dp.toPx()
         }
         val r = CornerRadius((rad - inner).coerceAtLeast(2f))
+        // A coloured rim also warms the face, so a gold or red card reads as gold or red at a glance.
+        val face = if (border != Palette.Ink) lerp(fill, border, 0.16f) else fill
         drawRoundRect(
-            Brush.verticalGradient(listOf(lerp(fill, Color.White, 0.10f), fill, lerp(fill, Palette.Ink, 0.12f)), inner, h - inner),
+            Brush.verticalGradient(listOf(lerp(face, Color.White, 0.10f), face, lerp(face, Palette.Ink, 0.12f)), inner, h - inner),
             Offset(inner, inner), Size(w - 2 * inner, h - 2 * inner), r,
         )
         val hl = 1.5.dp.toPx()
         drawRoundRect(
-            Brush.verticalGradient(listOf(lerp(fill, Color.White, 0.35f), Color.Transparent), inner, inner + rad),
+            Brush.verticalGradient(listOf(lerp(face, Color.White, 0.35f), Color.Transparent), inner, inner + rad),
             Offset(inner + hl / 2, inner + hl / 2), Size(w - 2 * inner - hl, h - 2 * inner - hl), r, style = Stroke(hl),
         )
     } else {
@@ -338,11 +377,24 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Label(
-        text.uppercase(), pixel(15.sp, Palette.Title).copy(letterSpacing = 0.8.sp),
-        modifier.padding(top = 8.dp, bottom = 2.dp), maxLines = 1,
-    )
+fun SectionTitle(text: String, modifier: Modifier = Modifier, color: Color = Palette.Purple) {
+    Box(
+        modifier.padding(top = 10.dp, bottom = 4.dp).drawBehind {
+            // A slanted ribbon: dark outline, colour body lit from the top, a notch at the tail.
+            val s = 7.dp.toPx()
+            val o = 2.dp.toPx()
+            fun ribbon(inset: Float) = Path().apply {
+                moveTo(s + inset, inset); lineTo(size.width - inset, inset)
+                lineTo(size.width - s - inset, size.height - inset); lineTo(inset, size.height - inset); close()
+            }
+            translate(top = 3.dp.toPx()) { drawPath(ribbon(0f), Palette.Ink.copy(alpha = 0.5f)) }
+            drawPath(ribbon(0f), Palette.Ink)
+            drawPath(ribbon(o), Brush.verticalGradient(listOf(lerp(color, Color.White, 0.22f), color, lerp(color, Palette.Ink, 0.25f))))
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(s + o * 1.5f, o * 1.6f), Offset(size.width - o * 2.5f, o * 1.6f), 1.5.dp.toPx())
+        }.padding(start = 16.dp, end = 20.dp, top = 3.dp, bottom = 4.dp),
+    ) {
+        Label(text.uppercase(), pixel(15.sp, Color.White).copy(letterSpacing = 0.8.sp), maxLines = 1)
+    }
 }
 
 @Composable

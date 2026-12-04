@@ -269,7 +269,7 @@ class GameRulesTest {
         assertEquals(BattlePhase.FIGHT, fight(3).paused().resumed().phase)
     }
 
-    @Test fun powerStrikeChargesThenHitsTripleAndStaggers() {
+    @Test fun powerStrikeChargesThenHitsDoubleAndStaggers() {
         var s = duel(MonsterType.ARMORED, effort = 20f)
         repeat(BattleConfig.POWER_MAX) { s = s.rep(Exercise.JACK, false) }
         assertTrue(s.powerReady)
@@ -277,16 +277,16 @@ class GameRulesTest {
         val before = s.combo
         s = s.rep(Exercise.JACK, false)
         assertTrue(s.lastHit!!.power)
-        assertEquals((s.config.damage.getValue(Exercise.JACK) * Progression.comboMultiplier(before + 1) * 3).roundToInt(), s.lastHit!!.damage)
+        assertEquals((s.config.damage.getValue(Exercise.JACK) * Progression.comboMultiplier(before + 1) * 2).roundToInt(), s.lastHit!!.damage)
         assertEquals(0f, s.charge, 0f)
         assertEquals(0, s.power)
         assertEquals(1, s.toResult().powerStrikes)
     }
 
-    @Test fun perfectRepsChargePowerTwiceAsFast() {
+    @Test fun perfectRepsDoNotRushThePowerStrike() {
         var s = duel(MonsterType.ARMORED, effort = 20f)
-        repeat(BattleConfig.POWER_MAX / 2) { s = s.rep(Exercise.JACK, true) }
-        assertTrue(s.powerReady)
+        repeat(BattleConfig.POWER_MAX - 1) { s = s.rep(Exercise.JACK, true) }
+        assertFalse(s.powerReady)
     }
 
     @Test fun shapeShiftersSwapToTheirPartnerType() {
@@ -389,7 +389,7 @@ class GameRulesTest {
         val plain = BattleConfig.from(GameSave(), GameData.stage(1))
         fun with(relic: String) = BattleConfig.from(GameSave(relics = setOf(relic)), GameData.stage(1))
         fun wielding(weapon: Int) = BattleConfig.from(GameSave(look = HeroLook(weapon = weapon)), GameData.stage(1))
-        assertEquals(6, with(GameData.RELIC_DRUM).powerMax)
+        assertEquals(9, with(GameData.RELIC_DRUM).powerMax)
         assertEquals(plain.waveHeal * 2, with(GameData.RELIC_WIND).waveHeal, 0f)
         assertTrue(with(GameData.RELIC_BRACER).armor < 1f)
         assertEquals(2f, with(GameData.RELIC_LENS).perfectMultiplier, 0f)
@@ -397,7 +397,7 @@ class GameRulesTest {
         assertEquals(plain.damage.getValue(Exercise.PUSHUP) * 1.1f, wielding(1).damage.getValue(Exercise.PUSHUP), 0.01f)
         assertEquals(plain.damage.getValue(Exercise.SQUAT), wielding(1).damage.getValue(Exercise.SQUAT), 0.01f)
         assertEquals(plain.comboWindowMs.getValue(Exercise.SQUAT) + 500, wielding(GameData.WEAPON_SWORD).comboWindowMs.getValue(Exercise.SQUAT))
-        assertEquals(4f, wielding(GameData.WEAPON_FLAIL).powerMultiplier, 0f)
+        assertEquals(2.5f, wielding(GameData.WEAPON_FLAIL).powerMultiplier, 0f)
         assertEquals(plain.damage.getValue(Exercise.JACK) * 1.05f, wielding(GameData.WEAPON_SABER).damage.getValue(Exercise.JACK), 0.01f)
         // The scythe turns a power strike into a little healing.
         var s = BattleState(wielding(GameData.WEAPON_SCYTHE)).tick(5000, true).let { it.copy(heroHp = 10, power = it.config.powerMax) }

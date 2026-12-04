@@ -60,8 +60,8 @@ data class BattleConfig(
     companion object {
         const val STAGGER_PERFECT = 1.4f
 
-        const val POWER_MAX = 8
-        const val POWER_MULTIPLIER = 3f
+        const val POWER_MAX = 12
+        const val POWER_MULTIPLIER = 2f
 
         const val SHIFT_EVERY_MS = 20_000L
         /** A regenerator starts healing once the hero has been still this long and the combo has lapsed. */
@@ -88,8 +88,8 @@ data class BattleConfig(
                 perfectMultiplier = save.perfectMultiplier(),
                 comboWindowMs = Exercise.entries.associateWith { save.comboWindowMs(it) },
                 stagger = Exercise.entries.associateWith { save.stagger(it) },
-                powerMax = if (GameData.RELIC_DRUM in save.relics) 6 else POWER_MAX,
-                powerMultiplier = if (weapon == GameData.WEAPON_FLAIL) 4f else POWER_MULTIPLIER,
+                powerMax = if (GameData.RELIC_DRUM in save.relics) 9 else POWER_MAX,
+                powerMultiplier = if (weapon == GameData.WEAPON_FLAIL) 2.5f else POWER_MULTIPLIER,
                 powerHeal = if (weapon == GameData.WEAPON_SCYTHE) 0.05f else 0f,
                 waveHeal = if (GameData.RELIC_WIND in save.relics) WAVE_HEAL * 2 else WAVE_HEAL,
                 armor = if (GameData.RELIC_BRACER in save.relics) 0.8f else 1f,
@@ -263,7 +263,7 @@ data class BattleState(
             perfects = perfects + if (perfect) 1 else 0,
             totalDamage = totalDamage + damage,
             charge = (charge - stagger).coerceAtLeast(0f),
-            power = if (strike) 0 else (power + if (perfect) 2 else 1).coerceAtMost(config.powerMax),
+            power = if (strike) 0 else (power + 1).coerceAtMost(config.powerMax),
             powerStrikes = powerStrikes + if (strike) 1 else 0,
             regenCarry = 0f,
             undoable = true,
