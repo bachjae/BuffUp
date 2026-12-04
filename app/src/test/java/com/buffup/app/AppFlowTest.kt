@@ -50,13 +50,13 @@ class AppFlowTest {
         await("Camera needed")
         tap("BACK")
         await("FIND YOUR LEVEL")
-        await("Snooze Imp")
+        await("Snooze Pigeon")
 
         // The briefing lists the lineup; the fight stops at the camera prompt too, and backing
         // out of it lands on the result.
         tap("BATTLE")
         await("LINEUP")
-        await("Couch Goblin")
+        await("Couch Blob")
         tap("FIGHT")
         await("Camera needed")
         tap("BACK")
