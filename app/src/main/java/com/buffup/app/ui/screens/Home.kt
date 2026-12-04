@@ -58,6 +58,7 @@ import com.buffup.app.game.Difficulty.targetReps
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
+import com.buffup.app.game.Slot
 import com.buffup.app.game.Loot
 import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
@@ -605,7 +606,7 @@ fun LootDialog(loot: Loot, onDismiss: () -> Unit) {
                 LootRow("ic_coin", "+${loot.gold} gold", Palette.Gold)
                 LootRow("ic_star", "+${loot.xp} XP", Palette.Cyan)
                 if (loot.freeze) LootRow("ic_freeze", "+1 streak freeze", Palette.Cyan)
-                loot.item?.let { LootRow("ic_gem", "New gear: ${it.name}", Palette.Purple) }
+                loot.item?.let { LootRow(if (it.slot == Slot.WEAPON) "ic_sword" else "ic_hero", "New gear: ${it.name}", Palette.Purple) }
             }
             Spacer(Modifier.height(14.dp))
             PixelButton("NICE", onDismiss, Modifier.fillMaxWidth(), color = Palette.Gold, height = 50.dp, fontSize = 20)

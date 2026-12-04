@@ -51,6 +51,7 @@ import com.buffup.app.ui.components.HeroStill
 import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Label
+import com.buffup.app.ui.components.barBackground
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Scene
@@ -94,13 +95,13 @@ fun WardrobeScreen(
                 HeroActor(shown, Modifier.size(150.dp), mood = if (preview != null) Mood.CHEER else Mood.IDLE)
             }
         }
-        Row(Modifier.fillMaxWidth().background(Palette.Ink).padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().barBackground().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TABS.forEachIndexed { i, (name, _) ->
                 Box(
-                    Modifier.weight(1f).height(40.dp).pixelBox(if (i == tab) Palette.Purple else Palette.Panel, px = 2.dp)
+                    Modifier.weight(1f).height(44.dp).pixelBox(if (i == tab) Palette.Purple else Palette.Panel, if (i == tab) Palette.Gold else Palette.Ink)
                         .clickable(role = Role.Tab) { tab = i },
                     Alignment.Center,
-                ) { Label(name.uppercase(), pixel(11.sp), maxLines = 1, outline = Palette.Ink) }
+                ) { Label(name.uppercase(), pixel(16.sp), maxLines = 1) }
             }
         }
         Column(
