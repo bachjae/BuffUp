@@ -313,7 +313,7 @@ fun BattleHud(
         }
 
         when (state.phase) {
-            BattlePhase.COUNTDOWN -> Scrim {
+            BattlePhase.COUNTDOWN -> Scrim(0.85f) {
                 Label("GET IN POSITION", pixel(24.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
                 Label("${ceil(state.countdownMs / 1000f).toInt()}", pixel(110.sp), maxLines = 1, outline = Palette.Ink)
                 Sprite(exercise.art, Modifier.size(96.dp), frameMs = 550, tint = exercise.color)

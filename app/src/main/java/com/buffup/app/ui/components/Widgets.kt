@@ -91,7 +91,7 @@ fun Label(
         TextAutoSize.StepBased(minFontSize = base.fontSize * 0.55f, maxFontSize = base.fontSize, stepSize = 0.5.sp)
     } else null
     val light = base.color.luminance() > 0.35f
-    val stroked = base.fontFamily == DisplayFont && light && base.fontSize.value >= 12f
+    val stroked = base.fontFamily == DisplayFont && light && (base.fontSize.value >= 12f || outline != null)
     if (!stroked) {
         val soft = if (outline != null && base.shadow == null) base.overArt() else base
         BasicText(text, modifier, style = soft, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
@@ -224,7 +224,7 @@ fun PixelButton(
             .drawBehind { gameButton(face, lip.toPx(), sink.toPx(), minOf(14.dp.toPx(), size.height / 2)) }
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .offset(y = sink - lip / 2)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = if (height < 46.dp) 10.dp else 18.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
