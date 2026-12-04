@@ -97,7 +97,7 @@ fun Label(
         BasicText(text, modifier, style = soft, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
         return
     }
-    val w = with(LocalDensity.current) { base.fontSize.toPx() * 0.17f }
+    val w = with(LocalDensity.current) { base.fontSize.toPx() * if (base.fontSize.value < 16f) 0.13f else 0.17f }
     val edge = base.copy(
         color = outline ?: Palette.Ink,
         drawStyle = Stroke(w, join = StrokeJoin.Round),
