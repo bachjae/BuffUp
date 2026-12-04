@@ -249,7 +249,8 @@ fun TodayCard(save: GameSave, today: Long, onFight: () -> Unit, onLog: () -> Uni
     Panel(Modifier.fillMaxWidth(), border = if (save.lootReady(today)) Palette.Gold else Palette.Ink) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GoalRing(save.goalProgress(today), Modifier.size(88.dp)) {
-                Label("${setsText(done)}/$goal", pixel(22.sp), maxLines = 1)
+                // Whole sets in the ring: the ring's fill shows part of a set, and past the goal it reads full.
+                Label("${minOf(done.toInt(), goal)}/$goal", pixel(22.sp), maxLines = 1)
                 Label("SETS", body(10.sp, Palette.TextDim, bold = true), maxLines = 1)
             }
             Spacer(Modifier.width(14.dp))
