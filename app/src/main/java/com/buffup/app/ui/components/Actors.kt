@@ -152,7 +152,7 @@ fun HeroActor(
         }
         val flash = if (hurt in 0L..140L && mood != Mood.DOWN) ColorFilter.tint(Color(0xFFFF6B7A), BlendMode.Modulate) else null
         val fade = if (mood == Mood.DOWN) 1f - 0.35f * ((now - moodAt) / 900f).coerceIn(0f, 1f) else 1f
-        drawCharacter(images[frame], strip, fill = 0.92f, dx = dx, alpha = fade, filter = flash)
+        drawCharacter(images[frame.coerceIn(0, images.lastIndex)], strip, fill = 0.92f, dx = dx, alpha = fade, filter = flash)
     }
 }
 
@@ -197,7 +197,7 @@ fun MonsterActor(
             else -> step(MOB_IDLE, now, 190)
         }
         val flash = if (hit in 0L..120L && !dead) ColorFilter.tint(Color.White.copy(alpha = 0.85f), BlendMode.SrcAtop) else null
-        drawCharacter(images[frame], strip, fill = 0.9f, dx = dx, alpha = alpha, filter = flash)
+        drawCharacter(images[frame.coerceIn(0, images.lastIndex)], strip, fill = 0.9f, dx = dx, alpha = alpha, filter = flash)
     }
 }
 

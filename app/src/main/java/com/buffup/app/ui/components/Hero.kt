@@ -65,6 +65,9 @@ private val BACKDROPS = mapOf(
     "scene_town" to Backdrop(Color(0xFF152038), Color(0xFF3E4F7A), Color(0xFF23304C), Color(0xFF19233A), Color(0xFF121A2B), 6, Palette.Gold),
 )
 
+/** True when [art] names a scene backdrop. */
+fun hasBackdrop(art: String): Boolean = art in BACKDROPS
+
 /** Share of the scene's height taken by the ground characters stand on. */
 private const val GROUND = 0.16f
 

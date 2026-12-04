@@ -1,7 +1,7 @@
 """Writes one Blender job per interface icon: CC0 Quaternius props rendered as glossy 3D icons."""
 import json, os, sys
 Q = os.environ['QUATERNIUS_GLB']
-R = f'{Q}/rpg_items_pack'; P = f'{Q}/platformer_game_pack'; M = f'{Q}/medieval_weapons_pack'; S = f'{Q}/survival_pack'
+R = f'{Q}/rpg_items_pack'; P = f'{Q}/platformer_game_pack'; F = f'{Q}/cute_fish_pack'; M = f'{Q}/medieval_weapons_pack'; S = f'{Q}/survival_pack'
 LONG = {'rot': [0, 40, 0]}
 GLASS = {'bounces': 10}
 ICONS = {
@@ -29,6 +29,11 @@ ICONS = {
     'r_bracer': (f'{M}/Shield_Heater.glb', {}),
     'r_drum': (f'{R}/Axe_Double_Golden.glb', LONG),
     'r_plate': (f'{R}/Armor_Golden.glb', {}),
+    # Monster type badges
+    'ty_flying': (f'{P}/Bee.glb', {}),
+    'ty_heavy': (f'{P}/Rock_1.glb', {}),
+    'ty_armored': (f'{R}/Armor_Metal.glb', {}),
+    'ty_slippery': (f'{F}/Koi.glb', {'yaw': 60}),
 }
 out, res, samples = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 os.makedirs(out, exist_ok=True)

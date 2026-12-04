@@ -9,9 +9,9 @@ import androidx.compose.ui.res.painterResource
 import com.buffup.app.R
 
 /**
- * Game code refers to art by name so it stays free of Android resources. Monsters are rendered
- * 3D frames (see [Strips], built by tools/art/blender); items, rewards and interface icons are
- * vector drawables.
+ * Game code refers to art by name so it stays free of Android resources. Heroes, monsters, items
+ * and rewards are 3D renders (WebP, built by tools/art/blender); interface icons are vector
+ * Material Symbols.
  */
 private val PICTURES = mapOf(
     "r_gauntlets" to R.drawable.r_gauntlets, "r_boots" to R.drawable.r_boots, "r_belt" to R.drawable.r_belt,

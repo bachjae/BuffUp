@@ -8,6 +8,7 @@ import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Slot
 import com.buffup.app.ui.components.hasArt
+import com.buffup.app.ui.components.hasBackdrop
 import com.buffup.app.ui.components.Strips
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,10 +32,11 @@ class AssetsTest {
     }
 
     @Test fun everyIconAndBackdropExists() {
-        val names = GameData.zones.map { it.art } + GameData.relics.map { it.art } + GameData.trophies.map { it.art } +
+        (GameData.zones.map { it.art } + "scene_town").forEach { assertTrue("no backdrop for $it", hasBackdrop(it)) }
+        val names = GameData.relics.map { it.art } + GameData.trophies.map { it.art } +
             Exercise.entries.map { it.art } + MonsterType.entries.map { it.art } +
             (0L..40L).flatMap { Progression.dailyQuests(it, GameSave()) }.map { it.art } +
-            listOf("scene_town", "ic_tower", "ic_clock", "ic_dumbbell", "ic_gear", "ic_chest", "ic_skull", "ic_lock")
+            listOf("ic_tower", "ic_clock", "ic_dumbbell", "ic_gear", "ic_chest", "ic_skull", "ic_lock")
         names.toSet().forEach { assertTrue("no image for $it", hasArt(it)) }
     }
 

@@ -30,9 +30,11 @@ import com.buffup.app.game.GameSave
 import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Lift
 import com.buffup.app.game.LiftSet
+import com.buffup.app.game.Loot
 import com.buffup.app.game.LogEntry
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Progression.calibrated
+import com.buffup.app.game.Slot
 import com.buffup.app.pose.Joint
 import com.buffup.app.pose.PoseFrame
 import com.buffup.app.pose.Pt
@@ -45,6 +47,7 @@ import com.buffup.app.ui.screens.FitnessTestHud
 import com.buffup.app.ui.screens.GameActions
 import com.buffup.app.ui.screens.GauntletDialog
 import com.buffup.app.ui.screens.LogSummaryDialog
+import com.buffup.app.ui.screens.LootDialog
 import com.buffup.app.ui.screens.LogWorkoutScreen
 import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
@@ -115,7 +118,10 @@ abstract class ScreensBase(private val dir: String) {
     @Test fun home() = tabs(0)
     @Test fun homeBeforeTheTest() = tabs(0, "home_new", GameSave(heroName = "Sam", onboarded = true))
     @Test fun homeQuests() = tabs(0, "home_quests") { tap("QUESTS") }
-    @Test fun homeLoot() = tabs(0, "home_loot") { tap("OPEN TODAY'S LOOT") }
+    @Test fun homeLoot() = tabs(0, "home_loot", lifted.first)
+    @Test fun lootDialog() = shot("loot") {
+        LootDialog(Loot(gold = 120, xp = 60, item = GameData.cosmetics(Slot.WEAPON)[3], freeze = true, jackpot = false)) {}
+    }
     @Test fun homeTraining() = tabs(0, "home_training") { tap("TRAIN") }
     @Test fun adventure() = tabs(1)
     @Test fun hero() = tabs(2)
@@ -149,6 +155,8 @@ abstract class ScreensBase(private val dir: String) {
         compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().background(Palette.Bg)) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
         compose.waitForIdle()
         tap("Bench press")
+        tap("ADD EXERCISE")
+        compose.waitForIdle()
         tap("Plank")
         compose.waitForIdle()
         captureScreenRoboImage("build/screens/${dir}log_filled.png")
