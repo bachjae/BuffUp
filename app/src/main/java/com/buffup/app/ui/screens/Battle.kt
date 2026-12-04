@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -619,7 +621,8 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
     val attacksBefore = remember(state.wave) { state.monsterAttacks + state.wardBlocks }
     Panel(modifier, border = if (state.enraged) Palette.Red else if (monster.boss) Palette.Gold else Palette.Ink, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(64.dp).iconTile(if (monster.boss) Palette.Gold else Palette.Red, px = 2.dp), Alignment.Center) {
+            // Clipped so wide art, like a bat's wings, stays inside its frame.
+            Box(Modifier.size(64.dp).iconTile(if (monster.boss) Palette.Gold else Palette.Red, px = 2.dp).clip(RoundedCornerShape(8.dp)), Alignment.Center) {
                 // Keyed by wave so a new monster starts fresh instead of inheriting a death pose.
                 key(state.wave) {
                     MonsterActor(
