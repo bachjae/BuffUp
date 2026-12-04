@@ -20,28 +20,29 @@ import com.buffup.app.R
 import com.buffup.app.game.Exercise
 
 /**
- * Near-black navy surfaces with one electric lime accent for anything to press or anything
- * earned. Other colours only mark meaning: gold for currency, red for damage, the four stat
- * colours for the four moves.
+ * A deep blue game palette in the spirit of the 3D art: chunky panels with dark outlines and lit
+ * tops, one bright green for anything to press, gold for currency and rewards, red for damage,
+ * and the four stat colours for the four moves.
  */
 object Palette {
-    val Bg = Color(0xFF0B0E14)
-    val Panel = Color(0xFF151A23)
-    val PanelHi = Color(0xFF232A37)
-    val PanelLo = Color(0xFF10141B)
-    val Inset = Color(0xFF0E1218)
-    val Line = Color(0xFF262D3B)
-    /** Text and icons on the accent and other bright fills. */
-    val Ink = Color(0xFF0B0E14)
-    val Text = Color(0xFFF4F6FA)
-    val TextDim = Color(0xFF8D96A8)
-    val Title = Color(0xFFF4F6FA)
-    val Lime = Color(0xFFC8F542)
-    val Red = Color(0xFFFF5468)
-    val Gold = Color(0xFFFFC24B)
-    val Cyan = Color(0xFF4CC9F0)
-    val Purple = Color(0xFF9D7BFF)
-    val Orange = Color(0xFFFF8A4C)
+    val Bg = Color(0xFF131A3B)
+    val BgTop = Color(0xFF223069)
+    val Panel = Color(0xFF2A3A79)
+    val PanelHi = Color(0xFF3A4F9A)
+    val PanelLo = Color(0xFF1F2B5E)
+    val Inset = Color(0xFF19234F)
+    val Line = Color(0xFF33447F)
+    /** Outlines, and text and icons on the bright fills. */
+    val Ink = Color(0xFF0A0F2C)
+    val Text = Color(0xFFFFFFFF)
+    val TextDim = Color(0xFFAEBCEA)
+    val Title = Color(0xFFFFF3D2)
+    val Lime = Color(0xFF7FDB2F)
+    val Red = Color(0xFFFF4F5E)
+    val Gold = Color(0xFFFFC83A)
+    val Cyan = Color(0xFF3FC4F5)
+    val Purple = Color(0xFFA36DFF)
+    val Orange = Color(0xFFFF8A3D)
 }
 
 val Exercise.color: Color
@@ -63,24 +64,25 @@ private fun variable(res: Int, weight: Int) = Font(
     variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
 
-/** Barlow Condensed: tall, athletic numerals and headings. */
+/** Lilita One: the chunky, rounded lettering of mobile game titles and buttons. */
 val DisplayFont = FontFamily(
-    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
-    Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold),
+    Font(R.font.lilita_one, FontWeight.Normal),
+    Font(R.font.lilita_one, FontWeight.Bold),
+    Font(R.font.lilita_one, FontWeight.ExtraBold),
 )
 
-/** Inter: clean, neutral text for everything people read. */
-val BodyFont = FontFamily(variable(R.font.inter, 500), variable(R.font.inter, 600), variable(R.font.inter, 700))
+/** Nunito: rounded, friendly text for everything people read. */
+val BodyFont = FontFamily(variable(R.font.nunito, 600), variable(R.font.nunito, 700), variable(R.font.nunito, 800))
 
-private val SceneShadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 8f)
+private val SceneShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 6f)
 
-/**
- * Display lettering for titles, numbers and buttons. Condensed type runs small, so sizes are
- * scaled up to keep the weight the layouts were designed around.
- */
+/** The hard drop under game lettering that makes it read as raised. */
+internal val HardShadow = Shadow(Palette.Ink.copy(alpha = 0.75f), Offset(0f, 3f), 0f)
+
+/** Display lettering for titles, numbers and buttons, with a hard drop shadow. */
 fun pixel(size: TextUnit, color: Color = Palette.Text) = TextStyle(
-    fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = size * 1.18f,
-    color = color, lineHeight = size * 1.3f, letterSpacing = 0.3.sp,
+    fontFamily = DisplayFont, fontWeight = FontWeight.Normal, fontSize = size * 0.98f,
+    color = color, lineHeight = size * 1.2f, letterSpacing = 0.4.sp, shadow = HardShadow,
 )
 
 /** The same display style with a soft shadow, for text laid over artwork. */
@@ -88,7 +90,7 @@ fun TextStyle.overArt(): TextStyle = copy(shadow = SceneShadow)
 
 /** Readable text for descriptions. */
 fun body(size: TextUnit = 14.sp, color: Color = Palette.TextDim, bold: Boolean = false) = TextStyle(
-    fontFamily = BodyFont, fontWeight = FontWeight(if (bold) 700 else 500),
+    fontFamily = BodyFont, fontWeight = FontWeight(if (bold) 800 else 600),
     fontSize = size, color = color, lineHeight = size * 1.4f,
 )
 

@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,7 +44,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.buffup.app.ui.theme.DisplayFont
 import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.body
 import com.buffup.app.ui.theme.onColor
@@ -68,8 +71,8 @@ import kotlin.math.sin
 val Px = 3.dp
 
 /**
- * Text. [outline] is a hint that the text sits over artwork; it gets a soft shadow there
- * rather than a stroke.
+ * Text. Display lettering gets the dark outline of game type so it holds up on any colour;
+ * [outline] picks the outline colour, and text laid over artwork gets a soft shadow as well.
  *
  * A one-line label shrinks to fit the room it is given rather than being cut off, so names and
  * numbers stay whole on narrow phones.
@@ -83,18 +86,53 @@ fun Label(
     maxLines: Int = Int.MAX_VALUE,
     outline: Color? = null,
 ) {
-    var base = if (align != null) style.copy(textAlign = align) else style
-    if (outline != null && style.shadow == null) base = base.overArt()
+    val base = if (align != null) style.copy(textAlign = align) else style
     val fit = if (maxLines == 1) {
         TextAutoSize.StepBased(minFontSize = base.fontSize * 0.55f, maxFontSize = base.fontSize, stepSize = 0.5.sp)
     } else null
-    BasicText(text, modifier, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
+    val light = base.color.luminance() > 0.35f
+    val stroked = base.fontFamily == DisplayFont && light && base.fontSize.value >= 12f
+    if (!stroked) {
+        val soft = if (outline != null && base.shadow == null) base.overArt() else base
+        BasicText(text, modifier, style = soft, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
+        return
+    }
+    val w = with(LocalDensity.current) { base.fontSize.toPx() * 0.17f }
+    val edge = base.copy(
+        color = outline ?: Palette.Ink,
+        drawStyle = Stroke(w, join = StrokeJoin.Round),
+        shadow = if (outline != null) SoftDrop else base.shadow,
+    )
+    Box(modifier) {
+        BasicText(text, style = edge, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
+        BasicText(text, style = base.copy(shadow = null), maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
+    }
+}
+
+private val SoftDrop = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 3f), 4f)
+
+/** A docked bar at the screen's edge: a dark panel with an outlined, lit top edge. */
+fun Modifier.barBackground(): Modifier = drawBehind {
+    drawRect(Brush.verticalGradient(listOf(Palette.PanelLo, Color(0xFF141C45))))
+    val o = 2.dp.toPx()
+    drawRect(Palette.Ink, size = Size(size.width, o))
+    drawRect(Color.White.copy(alpha = 0.12f), Offset(0f, o), Size(size.width, 1.dp.toPx()))
+}
+
+/** The top-to-bottom wash behind every screen: a lit indigo sky fading to deep navy. */
+fun Modifier.gameBackground(): Modifier = drawBehind {
+    drawRect(Brush.verticalGradient(listOf(Palette.BgTop, Palette.Bg, Palette.Bg), 0f, size.height))
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x332F5BFF), Color.Transparent), Offset(size.width / 2, 0f), size.width),
+        size.width, Offset(size.width / 2, 0f),
+    )
 }
 
 /**
- * The surface every card, button and chip shares: a flat rounded fill with a hairline edge a
- * shade lighter, so layers read without heavy shadows. [bevel] off gives a recessed well
- * instead: a shade darker, no edge.
+ * The surface every card, chip and slot shares, built like a game UI frame: a dark outline, a
+ * fill lit from the top, a thin highlight along the upper inside edge and a hard drop shadow.
+ * A [border] other than [Palette.Ink] adds a coloured rim inside the outline. [bevel] off gives
+ * a recessed well instead: darker, shaded from the top, no drop shadow.
  */
 fun Modifier.pixelBox(
     fill: Color,
@@ -102,21 +140,40 @@ fun Modifier.pixelBox(
     bevel: Boolean = true,
     px: Dp = Px,
 ): Modifier = drawBehind {
-    val r = CornerRadius(px.toPx() * 4.5f)
-    val edge = 1.dp.toPx()
-    val highlight = border != Palette.Ink
-    drawRoundRect(if (bevel) fill else lerp(fill, Color.Black, 0.18f), cornerRadius = r)
-    val line = when {
-        highlight -> border
-        bevel -> lerp(fill, Color.White, 0.09f)
-        else -> null
-    }
-    if (line != null) {
-        val w = if (highlight) edge * 2 else edge
+    val rad = px.toPx() * 4f
+    val o = 2.dp.toPx()
+    val w = size.width
+    val h = size.height
+    if (bevel) {
+        drawRoundRect(Palette.Ink.copy(alpha = 0.5f), Offset(0f, 3.dp.toPx()), size, CornerRadius(rad))
+        drawRoundRect(Palette.Ink, cornerRadius = CornerRadius(rad))
+        var inner = o
+        if (border != Palette.Ink) {
+            drawRoundRect(border, Offset(o, o), Size(w - 2 * o, h - 2 * o), CornerRadius(rad - o))
+            inner += 2.5.dp.toPx()
+        }
+        val r = CornerRadius((rad - inner).coerceAtLeast(2f))
         drawRoundRect(
-            line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w),
-            CornerRadius(r.x - w / 2), style = Stroke(w),
+            Brush.verticalGradient(listOf(lerp(fill, Color.White, 0.10f), fill, lerp(fill, Palette.Ink, 0.12f)), inner, h - inner),
+            Offset(inner, inner), Size(w - 2 * inner, h - 2 * inner), r,
         )
+        val hl = 1.5.dp.toPx()
+        drawRoundRect(
+            Brush.verticalGradient(listOf(lerp(fill, Color.White, 0.35f), Color.Transparent), inner, inner + rad),
+            Offset(inner + hl / 2, inner + hl / 2), Size(w - 2 * inner - hl, h - 2 * inner - hl), r, style = Stroke(hl),
+        )
+    } else {
+        val well = lerp(fill, Palette.Ink, 0.35f)
+        drawRoundRect(Palette.Ink.copy(alpha = 0.8f), cornerRadius = CornerRadius(rad))
+        val r = CornerRadius((rad - o * 0.75f).coerceAtLeast(2f))
+        drawRoundRect(well, Offset(o * 0.75f, o * 0.75f), Size(w - 1.5f * o, h - 1.5f * o), r)
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Palette.Ink.copy(alpha = 0.55f), Color.Transparent), 0f, 7.dp.toPx()),
+            Offset(o * 0.75f, o * 0.75f), Size(w - 1.5f * o, h - 1.5f * o), r,
+        )
+        if (border != Palette.Ink) {
+            drawRoundRect(border, Offset(o, o), Size(w - 2 * o, h - 2 * o), r, style = Stroke(2.dp.toPx()))
+        }
     }
 }
 
@@ -138,7 +195,10 @@ fun Inset(modifier: Modifier = Modifier, padding: Dp = 10.dp, content: @Composab
     Column(modifier.pixelBox(Palette.Inset, bevel = false).padding(Px).padding(padding), content = content)
 }
 
-/** A solid pill button that dips slightly while pressed. */
+/**
+ * A chunky game button: outlined, glossy face standing on a darker lip that it sinks into
+ * while pressed, with outlined white lettering.
+ */
 @Composable
 fun PixelButton(
     text: String,
@@ -153,16 +213,17 @@ fun PixelButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val face = if (enabled) color else Palette.PanelHi
-    val ink = if (enabled) face.onColor() else Palette.TextDim
-    val scale by animateFloatAsState(if (pressed && enabled) 0.96f else 1f, tween(90), label = "press")
+    val face = if (enabled) color else Disabled
+    val ink = Palette.Text
+    val lip = (height.value * 0.09f).coerceIn(3f, 5f).dp
+    val sink by animateDpAsState(if (pressed && enabled) lip else 0.dp, tween(70), label = "press")
     Row(
         modifier
             .defaultMinSize(minWidth = 48.dp)
             .height(height)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .drawBehind { drawRoundRect(face, cornerRadius = CornerRadius(size.height / 2)) }
+            .drawBehind { gameButton(face, lip.toPx(), sink.toPx(), minOf(14.dp.toPx(), size.height / 2)) }
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .offset(y = sink - lip / 2)
             .padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -172,9 +233,33 @@ fun PixelButton(
             if (text.isNotEmpty()) Spacer(Modifier.width(8.dp))
         }
         if (text.isNotEmpty()) {
-            Label(text.uppercase(), pixel(fontSize.sp, ink).copy(letterSpacing = 0.8.sp), maxLines = 1)
+            Label(text.uppercase(), pixel(fontSize.sp, ink).copy(letterSpacing = 0.6.sp), maxLines = 1)
         }
     }
+}
+
+private val Disabled = Color(0xFF6B7494)
+
+/** Draws a 3D button: outline, darker lip, lit face [sink] px down into the lip, gloss band. */
+internal fun DrawScope.gameButton(face: Color, lip: Float, sink: Float, radius: Float) {
+    val o = 2.dp.toPx()
+    val w = size.width
+    val h = size.height
+    drawRoundRect(Palette.Ink.copy(alpha = 0.45f), Offset(0f, 2.dp.toPx()), size, CornerRadius(radius))
+    drawRoundRect(Palette.Ink, cornerRadius = CornerRadius(radius))
+    val r = CornerRadius(radius - o)
+    drawRoundRect(lerp(face, Palette.Ink, 0.45f), Offset(o, o), Size(w - 2 * o, h - 2 * o), r)
+    val top = o + sink
+    val fh = h - 2 * o - lip
+    drawRoundRect(
+        Brush.verticalGradient(listOf(lerp(face, Color.White, 0.22f), face, lerp(face, Palette.Ink, 0.10f)), top, top + fh),
+        Offset(o, top), Size(w - 2 * o, fh), r,
+    )
+    val g = 3.dp.toPx()
+    drawRoundRect(
+        Color.White.copy(alpha = 0.28f), Offset(o + g, top + g * 0.7f), Size(w - 2 * o - 2 * g, fh * 0.36f),
+        CornerRadius((radius - o - g).coerceAtLeast(2f)),
+    )
 }
 
 /** A rounded progress track. [fraction] animates so damage and XP visibly drain or fill. */
@@ -192,44 +277,70 @@ fun StatBar(
     Box(
         modifier.height(height).drawBehind {
             val r = CornerRadius(size.height / 2)
-            drawRoundRect(Palette.Line, cornerRadius = r)
+            val o = 2.dp.toPx()
+            drawRoundRect(Palette.Ink, cornerRadius = r)
+            val ih = size.height - 2 * o
+            val ir = CornerRadius(ih / 2)
+            drawRoundRect(Color(0xFF0F1640), Offset(o, o), Size(size.width - 2 * o, ih), ir)
             if (shown > 0f) {
-                val w = (size.width * shown).coerceAtLeast(size.height)
-                drawRoundRect(color, size = Size(w, size.height), cornerRadius = r)
+                val w = ((size.width - 2 * o) * shown).coerceAtLeast(ih)
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(lerp(color, Color.White, 0.25f), color, lerp(color, Palette.Ink, 0.25f)), o, o + ih),
+                    Offset(o, o), Size(w, ih), ir,
+                )
+                if (ih > 6.dp.toPx()) {
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.3f), Offset(o + ih / 3, o + ih * 0.16f),
+                        Size((w - ih * 2 / 3).coerceAtLeast(0f), ih * 0.24f), CornerRadius(ih * 0.12f),
+                    )
+                }
             }
         },
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
-/** An icon and a value in a pill, e.g. gold or streak. */
+/** An icon and a value on a dark outlined pill, e.g. gold or streak, like a game HUD. */
 @Composable
 fun Counter(icon: String, text: String, modifier: Modifier = Modifier, color: Color = Palette.Text) {
     Row(
-        modifier.height(34.dp).pixelBox(Palette.Panel, px = 2.dp).padding(start = 8.dp, end = 12.dp),
+        modifier.height(34.dp).drawBehind {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(Palette.Ink, cornerRadius = r)
+            val o = 2.dp.toPx()
+            drawRoundRect(Color(0xCC0C1338), Offset(o, o), Size(size.width - 2 * o, size.height - 2 * o), CornerRadius(r.x - o))
+        }.padding(start = 6.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Sprite(icon, Modifier.size(20.dp))
+        Sprite(icon, Modifier.size(22.dp))
         Spacer(Modifier.width(6.dp))
-        Label(text, pixel(16.sp, color), maxLines = 1)
+        Label(text, pixel(17.sp, color), maxLines = 1)
     }
 }
 
-/** A small tinted chip. */
+/** A small solid chip with an outline. */
 @Composable
 fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
     Label(
-        text.uppercase(), pixel(11.sp, lerp(color, Color.White, 0.25f)).copy(letterSpacing = 0.6.sp), maxLines = 1,
+        text.uppercase(), pixel(11.sp, color.onColor()).copy(letterSpacing = 0.5.sp, shadow = null), maxLines = 1,
         modifier = modifier
-            .drawBehind { drawRoundRect(color.copy(alpha = 0.2f), cornerRadius = CornerRadius(size.height / 2)) }
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .drawBehind {
+                val r = CornerRadius(size.height / 2)
+                drawRoundRect(Palette.Ink, cornerRadius = r)
+                val o = 1.5.dp.toPx()
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(lerp(color, Color.White, 0.18f), color)),
+                    Offset(o, o), Size(size.width - 2 * o, size.height - 2 * o), CornerRadius(r.x - o),
+                )
+            }
+            .padding(horizontal = 9.dp, vertical = 3.dp),
     )
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Label(
-        text.uppercase(), body(12.sp, Palette.TextDim, bold = true).copy(letterSpacing = 1.2.sp),
+        text.uppercase(), pixel(15.sp, Palette.Title).copy(letterSpacing = 0.8.sp),
         modifier.padding(top = 8.dp, bottom = 2.dp), maxLines = 1,
     )
 }
@@ -245,11 +356,20 @@ fun Stars(count: Int, modifier: Modifier = Modifier, size: Dp = 16.dp) {
 
 @Composable
 fun IconButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = Palette.Text) {
+    RoundButton(icon, label, onClick, modifier.size(44.dp), Palette.PanelHi, tint, 22.dp)
+}
+
+/** A round 3D button holding one icon. */
+@Composable
+fun RoundButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier, face: Color, tint: Color, iconSize: Dp) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val sink by animateDpAsState(if (pressed) 3.dp else 0.dp, tween(70), label = "press")
     Box(
-        modifier.size(44.dp).drawBehind { drawCircle(Palette.PanelHi.copy(alpha = 0.85f)) }
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+        modifier.drawBehind { gameButton(face, 3.dp.toPx(), sink.toPx(), size.minDimension / 2) }
+            .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Sprite(icon, Modifier.size(22.dp), tint = if (icon.isSymbol()) tint else null) }
+    ) { Sprite(icon, Modifier.offset(y = sink - 1.5.dp).size(iconSize), tint = if (icon.isSymbol()) tint else null) }
 }
 
 /** A slowly turning, softly fading fan of light behind something worth celebrating. */
@@ -288,19 +408,20 @@ fun BodyText(text: String, modifier: Modifier = Modifier, color: Color = Palette
 @Composable
 fun DialogTitle(text: String, onClose: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp), Alignment.Center) {
-        Label(text.uppercase(), pixel(22.sp, Palette.Title), Modifier.padding(horizontal = 44.dp), maxLines = 1)
-        Box(
-            Modifier.align(Alignment.CenterEnd).size(36.dp).drawBehind { drawCircle(Palette.PanelHi) }
-                .clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose),
-            Alignment.Center,
-        ) { Sprite("ic_close", Modifier.size(18.dp), tint = Palette.TextDim) }
+        Label(text.uppercase(), pixel(24.sp, Palette.Title), Modifier.padding(horizontal = 44.dp), maxLines = 1)
+        RoundButton("ic_close", "Close", onClose, Modifier.align(Alignment.CenterEnd).size(38.dp), Palette.Red, Palette.Text, 18.dp)
     }
 }
 
 /** A thin rule between rows of a list. */
 @Composable
 fun Divider() {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(1.dp).drawBehind { drawRect(Palette.Line) })
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(2.dp).drawBehind {
+            drawRect(Palette.Ink.copy(alpha = 0.55f), size = Size(size.width, size.height / 2))
+            drawRect(Color.White.copy(alpha = 0.07f), Offset(0f, size.height / 2), Size(size.width, size.height / 2))
+        },
+    )
 }
 
 /**

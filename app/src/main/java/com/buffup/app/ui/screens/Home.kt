@@ -167,7 +167,7 @@ fun HomeScreen(
         }
 
         Column(
-            Modifier.fillMaxWidth().background(Palette.Bg).padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (save.freezeNotice > 0) FreezeNotice(save, actions.dismissFreezeNotice)

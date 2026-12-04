@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.buffup.app.ui.components.gameBackground
 import com.buffup.app.game.BattleConfig
 import com.buffup.app.game.BattlePhase
 import com.buffup.app.game.BattleResult
@@ -93,14 +94,14 @@ abstract class ScreensBase(private val dir: String) {
     )
 
     private fun shot(name: String, content: @Composable () -> Unit) {
-        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().background(Palette.Bg)) { content() } } }
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { content() } } }
         compose.waitForIdle()
         captureScreenRoboImage("build/screens/$dir$name.png")
     }
 
     private fun tabs(tab: Int, name: String = "tab$tab", s: GameSave = save.first, then: () -> Unit = {}) {
         compose.setContent {
-            BuffUpTheme { Box(Modifier.fillMaxSize().background(Palette.Bg)) { MainTabs(s, today, tab, {}, GameActions()) } }
+            BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { MainTabs(s, today, tab, {}, GameActions()) } }
         }
         compose.waitForIdle()
         then()
@@ -152,7 +153,7 @@ abstract class ScreensBase(private val dir: String) {
 
     @Test fun logWorkoutEmpty() = shot("log_empty") { LogWorkoutScreen(GameSave(onboarded = true), {}, { null }) }
     @Test fun logWorkoutFilled() {
-        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().background(Palette.Bg)) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
         compose.waitForIdle()
         tap("Bench press")
         tap("ADD EXERCISE")

@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.buffup.app.ui.components.gameBackground
 import com.buffup.app.game.Difficulty
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
@@ -68,7 +69,7 @@ private fun App(vm: GameViewModel) {
         overlay = Overlay.Battle(stage, stage.waves.first().mob.weakness, ++attempts)
     }
 
-    Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+    Box(Modifier.fillMaxSize().gameBackground()) {
         val current = save ?: return@Box
         if (!current.onboarded) {
             OnboardingScreen { name, look, preset ->

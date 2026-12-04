@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.buffup.app.ui.components.gameBackground
 import com.buffup.app.game.BattleConfig
 import com.buffup.app.game.BattleState
 import com.buffup.app.game.Exercise
@@ -175,7 +176,7 @@ fun CameraGate(onBack: () -> Unit, content: @Composable () -> Unit) {
     }
     BackHandler(onBack = onBack)
     Column(
-        Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+        Modifier.fillMaxSize().gameBackground().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

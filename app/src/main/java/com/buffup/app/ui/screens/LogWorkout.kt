@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.buffup.app.ui.components.barBackground
+import com.buffup.app.ui.components.gameBackground
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.Gym
 import com.buffup.app.game.Gym.lastSets
@@ -83,7 +85,7 @@ fun LogWorkoutScreen(save: GameSave, onClose: () -> Unit, onSave: (List<LogEntry
 
     BackHandler { if (entries.isEmpty()) onClose() else leaving = true }
 
-    Column(Modifier.fillMaxSize().background(Palette.Bg)) {
+    Column(Modifier.fillMaxSize().gameBackground()) {
         Row(
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -130,7 +132,7 @@ fun LogWorkoutScreen(save: GameSave, onClose: () -> Unit, onSave: (List<LogEntry
             Spacer(Modifier.height(8.dp))
         }
 
-        Box(Modifier.fillMaxWidth().background(Palette.Panel).windowInsetsPadding(WindowInsets.navigationBars).padding(14.dp)) {
+        Box(Modifier.fillMaxWidth().barBackground().windowInsetsPadding(WindowInsets.navigationBars).padding(14.dp)) {
             PixelButton(
                 if (total > 0) "FINISH  +${(total * Gym.XP_PER_SET).toInt()} XP" else "FINISH",
                 { summary = onSave(entries.toList()) },
