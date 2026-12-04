@@ -92,6 +92,10 @@ class RepCounter(val exercise: Exercise) {
             val wr = s.wrist ?: return@mapNotNull null
             if (standing(s, f.aspect)) return@mapNotNull null
             if (wr.y < sh.y) return@mapNotNull null // hands must be below the shoulders
+            // The body must make a straight plank, on toes or knees. A sit-up folds at the hip.
+            val hip = s.hip
+            val knee = s.knee
+            if (hip != null && knee != null && angle(sh, hip, knee, f.aspect) < PLANK_MIN_DEG) return@mapNotNull null
             val arm = dist(sh, el, f.aspect) + dist(el, wr, f.aspect)
             armRuler = maxOf(armRuler * 0.999f, arm)
             val bend = progress(angle(sh, el, wr, f.aspect), 160f, 85f)
@@ -111,10 +115,11 @@ class RepCounter(val exercise: Exercise) {
             val knee = s.knee ?: return@mapNotNull null
             val ankle = s.ankle ?: return@mapNotNull null
             val sh = s.shoulder
-            if (sh != null && sh.y > hip.y) return@mapNotNull null // torso must be upright
-            if (ankle.y < knee.y) return@mapNotNull null
             val shin = dist(knee, ankle, f.aspect)
             if (shin < 0.03f) return@mapNotNull null
+            // Torso and shins must stand up, so a plank or a sit-up never reads as a squat.
+            if (sh != null && hip.y - sh.y < UPRIGHT * dist(sh, hip, f.aspect)) return@mapNotNull null
+            if (ankle.y - knee.y < UPRIGHT * shin) return@mapNotNull null
             progress((knee.y - hip.y) / shin, 0.95f, 0.25f)
         }
         return values.averageOrNull()
@@ -154,5 +159,9 @@ class RepCounter(val exercise: Exercise) {
         const val SMOOTHING = 0.6f
         const val MIN_HOLD_MS = 150L
         const val MIN_GAP_MS = 250L
+        /** Shoulder-hip-knee angle below which the body is folded, not a push-up plank. */
+        const val PLANK_MIN_DEG = 145f
+        /** Share of a bone's length that must run vertically for it to count as upright. */
+        const val UPRIGHT = 0.5f
     }
 }

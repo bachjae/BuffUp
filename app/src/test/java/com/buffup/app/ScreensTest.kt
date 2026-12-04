@@ -36,6 +36,7 @@ import com.buffup.app.game.LogEntry
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Progression.calibrated
 import com.buffup.app.game.Slot
+import com.buffup.app.game.Trait
 import com.buffup.app.pose.Joint
 import com.buffup.app.pose.PoseFrame
 import com.buffup.app.pose.Pt
@@ -231,6 +232,39 @@ abstract class ScreensBase(private val dir: String) {
         return s.tick(3000, true)
     }
 
+    /** A standing monster mid-fight: a combo call running and a big attack being dodged. */
+    private fun dodging(): BattleState {
+        val id = (8..60).first { id -> GameData.stage(id).waves.first().mob.weakness.floor.not() && GameData.stage(id).waves.size > 1 }
+        var s = start(id)
+        repeat(4) { s = s.rep(s.type.weak, it == 2).tick(1200, true) }
+        s = s.copy(monsterHp = (s.monster.maxHp * 0.7f).toInt()) // keep it standing for the picture
+        s = s.copy(sinceCallMs = BattleConfig.CALL_EVERY_MS, windup = null, charge = 0f).tick(1, true)
+        repeat(3) { s = s.rep(s.call!!.current.move, false).tick(700, true) }
+        s = s.copy(charge = 1f, power = s.config.powerMax - 1).tick(1, true)
+        s = s.rep(s.windup!!.dodge, false).tick(1400, true)
+        return s
+    }
+
+    /** A guarded monster whose shield is half chipped away. */
+    private fun guarded(): BattleState {
+        val id = (1..80).first { id -> GameData.stage(id).waves.any { Trait.GUARD in it.mob.traits } }
+        var s = start(id)
+        while (Trait.GUARD !in s.monster.traits) s = if (s.phase == BattlePhase.REST) s.skipRest() else s.rep(s.type.weak, true)
+        s = s.skipRest().copy(power = 3)
+        repeat(s.shield / 2) { s = s.rep(s.type.weak, false).tick(1000, true) }
+        return s
+    }
+
+    /** The same monster just after its guard broke. */
+    private fun guardBroken(): BattleState {
+        var s = guarded()
+        while (s.guarding) s = s.rep(s.type.weak, false).tick(600, true)
+        return s.rep(s.type.weak, true)
+    }
+
+    @Test fun battleDodge() = battle("battle_dodge", dodging())
+    @Test fun battleGuard() = battle("battle_guard", guarded())
+    @Test fun battleGuardBroken() = battle("battle_guard_broken", guardBroken())
     @Test fun battleCountdown() = battle("battle_countdown", BattleState(BattleConfig.from(save.first, GameData.stage(14))).tick(1500, true))
     @Test fun battleFight() = battle("battle_fight", fighting())
     @Test fun battleBoss() = battle("battle_boss", bossShifted())

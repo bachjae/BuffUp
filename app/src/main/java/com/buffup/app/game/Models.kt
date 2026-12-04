@@ -35,11 +35,21 @@ enum class MonsterType(
     val weak: Exercise,
     val resist: Exercise,
     val hint: String,
+    /** The big attack this type winds up, and what the hero does to get out of its way. */
+    val strike: String,
+    val dodgeVerb: String,
 ) {
-    FLYING("Flyer", "ty_flying", Exercise.JACK, Exercise.SITUP, "Jump to reach it. Floor work can't."),
-    HEAVY("Heavy", "ty_heavy", Exercise.SQUAT, Exercise.JACK, "Leg power topples it. Flailing won't."),
-    ARMORED("Armored", "ty_armored", Exercise.PUSHUP, Exercise.SQUAT, "Raw strength cracks the shell."),
-    SLIPPERY("Slippery", "ty_slippery", Exercise.SITUP, Exercise.PUSHUP, "A tight core pins it down.");
+    FLYING("Flyer", "ty_flying", Exercise.JACK, Exercise.SITUP, "Jump to reach it. Floor work can't.", "Dive", "Duck"),
+    HEAVY("Heavy", "ty_heavy", Exercise.SQUAT, Exercise.JACK, "Leg power topples it. Flailing won't.", "Slam", "Jump"),
+    ARMORED("Armored", "ty_armored", Exercise.PUSHUP, Exercise.SQUAT, "Raw strength cracks the shell.", "Ram", "Brace"),
+    SLIPPERY("Slippery", "ty_slippery", Exercise.SITUP, Exercise.PUSHUP, "A tight core pins it down.", "Lash", "Brace");
+
+    /**
+     * The move that gets the hero out of the way of [strike]. Standing fights call for the
+     * other standing move (duck a dive, jump a slam). On the floor nobody should have to roll
+     * over mid-fight, so the hero braces with the move they are already doing.
+     */
+    val dodge: Exercise get() = if (weak.floor) weak else partner.weak
 
     /** The other type that is fought from the same position: standing, or on the floor. */
     val partner: MonsterType
@@ -61,7 +71,7 @@ enum class Trait(val label: String, val description: String) {
     REGEN("Regenerates", "Heals whenever you stop moving."),
     ENRAGE("Enrages", "Attacks faster below 30% HP."),
     SHIFTER("Shape-shifter", "Changes type every 20 seconds."),
-    GUARD("Guarded", "Blocks half of each hit until your combo reaches 4."),
+    GUARD("Guarded", "A shield soaks up most of each hit. Break it to open the monster up."),
 }
 
 /** A kind of monster, before it is sized to the hero who fights it. */

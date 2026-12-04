@@ -199,7 +199,7 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
                 Divider()
                 Toggle(if (save.voiceEnabled) "ic_sound" else "ic_sound_off", "Voice coach", "Calls out reps and warnings so you never have to look.", save.voiceEnabled, actions.setVoice)
                 Divider()
-                Toggle("ic_target", "Auto-pick moves", "Switches to each monster's weak move for you.", save.autoMove, actions.setAutoMove)
+                Toggle("ic_target", "Auto-detect moves", "The camera works out which move you are doing.", save.autoMove, actions.setAutoMove)
                 Divider()
                 Toggle("ic_camera", "Front camera", "Turn off to use the rear camera with a spotter.", save.frontCamera, actions.setFrontCamera)
                 Divider()

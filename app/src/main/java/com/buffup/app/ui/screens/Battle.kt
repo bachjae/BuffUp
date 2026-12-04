@@ -139,7 +139,39 @@ private fun Battle(
     }
     LaunchedEffect(state.lastHit?.seq) {
         val hit = state.lastHit
-        if (hit != null && state.phase == BattlePhase.FIGHT) voice.say(if (hit.power) "Power strike!" else "${state.totalReps}")
+        val w = state.windup
+        when {
+            hit == null || state.phase != BattlePhase.FIGHT -> Unit
+            hit.counter || hit.bonus -> Unit // announced below
+            hit.skill != null -> voice.say("${hit.skill.attack}!")
+            // While dodging, count down the dodge rather than the reps.
+            w != null && w.done > 0 -> voice.say("${w.need - w.done} more!")
+            else -> voice.say("${state.totalReps}")
+        }
+    }
+    // The fight's big moments. These come after the rep count so they are not cut off by it.
+    LaunchedEffect(state.windup != null) {
+        val w = state.windup ?: return@LaunchedEffect
+        if (state.phase != BattlePhase.FIGHT) return@LaunchedEffect
+        voice.chime()
+        voice.say("${w.strike} incoming! ${state.type.dodgeVerb}: ${w.need} ${(if (w.need == 1) w.dodge.singular else w.dodge.label).lowercase()}!")
+    }
+    LaunchedEffect(state.dodges) { if (state.dodges > 0) voice.say("Dodged! Counter attack!") }
+    LaunchedEffect(state.wardBlocks) { if (state.wardBlocks > 0) voice.say("Your ward blocked it!") }
+    LaunchedEffect(state.guardBreaks) { if (state.guardBreaks > 0) voice.say("Guard broken! Hit it hard!") }
+    LaunchedEffect(state.calls) {
+        val call = state.call ?: return@LaunchedEffect
+        voice.chime()
+        voice.say("Combo call! " + call.steps.joinToString(", then ") { "${it.reps} ${it.move.label.lowercase()}" } + "!")
+    }
+    LaunchedEffect(state.call?.step) {
+        val call = state.call ?: return@LaunchedEffect
+        if (call.step > 0) voice.say("Now ${call.current.reps} ${call.current.move.label.lowercase()}!")
+    }
+    LaunchedEffect(state.callsWon) { if (state.callsWon > 0) voice.say("Combo landed!") }
+    LaunchedEffect(state.callsMissed) { if (state.callsMissed > 0) voice.announce("Combo missed.") }
+    LaunchedEffect(controller.detections) {
+        if (controller.detections > 0 && state.phase == BattlePhase.FIGHT) voice.announce(controller.exercise.label)
     }
     LaunchedEffect(state.wave) {
         if (state.wave > 0 && !state.finished) {
@@ -157,7 +189,7 @@ private fun Battle(
     LaunchedEffect(state.shifts) {
         if (state.shifts > 0 && state.phase == BattlePhase.FIGHT) voice.say("It changed! Use ${state.type.weak.label}.")
     }
-    LaunchedEffect(state.powerReady) { if (state.powerReady) voice.announce("Power ready!") }
+    LaunchedEffect(state.powerReady) { if (state.powerReady) voice.announce("Skill ready! Your next move unleashes it.") }
     LaunchedEffect(state.regenerating) { if (state.regenerating) voice.say("It's healing. Keep moving!") }
     LaunchedEffect(state.enraged) { if (state.enraged) voice.announce("It's enraged!") }
     LaunchedEffect(state.monsterAttacks) { if (state.monsterAttacks > 0) voice.hurt() }
@@ -193,6 +225,7 @@ private fun Battle(
             onSkipRest = controller::skipRest,
             onAddRep = controller::addRep,
             onRemoveRep = controller::removeRep,
+            pinned = controller.pinned,
         )
     }
 }
@@ -213,6 +246,8 @@ fun BattleHud(
     onSkipRest: () -> Unit = {},
     onAddRep: () -> Unit = {},
     onRemoveRep: () -> Unit = {},
+    /** True when the move is held by hand; otherwise the camera detects it. */
+    pinned: Boolean = false,
 ) {
     val training = state.config.training
 
@@ -241,7 +276,17 @@ fun BattleHud(
             // ---- Camera area: depth meter on the right, alerts in the middle ----
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 DepthMeter(depth, exercise.color, Modifier.align(Alignment.CenterEnd))
-                ShiftAlert(state, Modifier.align(Alignment.TopCenter))
+                Column(
+                    Modifier.align(Alignment.TopCenter).padding(end = 34.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (state.phase == BattlePhase.FIGHT) {
+                        WindupBanner(state)
+                        CallBanner(state)
+                    }
+                    ShiftAlert(state, Modifier)
+                }
                 if (state.phase == BattlePhase.FIGHT && !tracking) {
                     Panel(Modifier.align(Alignment.Center).padding(end = 34.dp), border = Palette.Gold, padding = 10.dp) {
                         Label("CAN'T SEE YOU", pixel(22.sp, Palette.Gold), Modifier.align(Alignment.CenterHorizontally), maxLines = 1, outline = Palette.Ink)
@@ -299,17 +344,23 @@ fun BattleHud(
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(exercise.attack.uppercase(), pixel(15.sp, exercise.color), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
+                    val skill = state.powerReady && !training
+                    Label(
+                        if (skill) "SKILL: ${exercise.attack.uppercase()}" else exercise.attack.uppercase(),
+                        pixel(15.sp, if (skill) Palette.Gold else exercise.color), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink,
+                    )
                     val mult = state.multiplier(exercise)
                     val dmg = state.config.damage[exercise]?.let { "%.0f DMG".format(it * mult) } ?: ""
-                    Label(
+                    if (skill) {
+                        Label(skillEffect(exercise), pixel(13.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
+                    } else Label(
                         when (mult) { 1.5f -> "SUPER EFFECTIVE  $dmg"; 0.5f -> "RESISTED  $dmg"; else -> dmg },
                         pixel(13.sp, when (mult) { 1.5f -> Palette.Lime; 0.5f -> Palette.Red; else -> Palette.TextDim }),
                         maxLines = 1, outline = Palette.Ink,
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                ExercisePicker(exercise, onSelect, type = if (training) null else state.type)
+                ExercisePicker(exercise, onSelect, type = if (training) null else state.type, badge = if (pinned) "MANUAL" else "AUTO")
             }
         }
 
@@ -321,6 +372,7 @@ fun BattleHud(
                 Label(exercise.label.uppercase(), pixel(20.sp, exercise.color), maxLines = 1, outline = Palette.Ink)
                 Spacer(Modifier.height(6.dp))
                 BodyText(exercise.cameraTip, color = Palette.Text, size = 16, align = TextAlign.Center)
+                if (!pinned) BodyText("Any move works: the camera tells which one you're doing.", size = 13, align = TextAlign.Center)
                 if (!training) {
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -423,7 +475,7 @@ private fun WaveStrip(state: BattleState, exercise: Exercise, modifier: Modifier
     }
 }
 
-/** Pips that fill with reps. When full, the next rep is a power strike. */
+/** Pips that fill with reps. When full, the next rep unleashes the skill of its move. */
 @Composable
 private fun PowerMeter(state: BattleState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,7 +492,96 @@ private fun PowerMeter(state: BattleState) {
                 )
             }
         }
-        if (state.powerReady) Label("  POWER READY!", pixel(12.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
+        if (state.powerReady) Label("  SKILL READY!", pixel(12.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
+        if (state.ward) {
+            Spacer(Modifier.width(4.dp))
+            Tag("WARD", Palette.Cyan)
+        }
+    }
+}
+
+/** What each move's skill does, shown while the power meter is full. */
+private fun skillEffect(ex: Exercise): String = when (ex) {
+    Exercise.PUSHUP -> "HEAVIEST HIT"
+    Exercise.SQUAT -> "STUNS IT"
+    Exercise.SITUP -> "HEALS YOU"
+    Exercise.JACK -> "BLOCKS NEXT HIT"
+}
+
+/**
+ * The monster is winding up a big attack: which move dodges it, how many reps are left, and
+ * how long there is. Finishing in time turns the last rep into a counter attack.
+ */
+@Composable
+private fun WindupBanner(state: BattleState) {
+    val w = state.windup ?: return
+    val left = w.need - w.done
+    Panel(Modifier.widthIn(max = 330.dp), border = Palette.Red, padding = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(58.dp).iconTile(w.dodge.color, px = 2.dp), Alignment.Center) {
+                Sprite(w.dodge.art, Modifier.size(50.dp), frameMs = 380)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Label("${w.strike.uppercase()} INCOMING!", pixel(19.sp, Palette.Red), maxLines = 1, outline = Palette.Ink)
+                Label(
+                    "${state.type.dodgeVerb.uppercase()}: $left ${(if (left == 1) w.dodge.singular else w.dodge.label).uppercase()}",
+                    pixel(14.sp, w.dodge.color), maxLines = 1, outline = Palette.Ink,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(w.need) { i ->
+                        Box(Modifier.size(width = 18.dp, height = 10.dp).pixelBox(if (i < w.done) w.dodge.color else Palette.Inset, px = 2.dp, bevel = false))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                StatBar(w.timeLeft, Palette.Red, Modifier.fillMaxWidth(), height = 8.dp, animate = false)
+            }
+        }
+    }
+}
+
+/** A combo the monster dares the hero to finish in time, step by step. */
+@Composable
+private fun CallBanner(state: BattleState) {
+    val call = state.call ?: return
+    Panel(Modifier.widthIn(max = 330.dp), border = Palette.Gold, padding = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("COMBO CALL", pixel(17.sp, Palette.Gold), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
+            Label("${ceil(call.leftMs / 1000f).toInt()}s", pixel(15.sp), maxLines = 1, outline = Palette.Ink)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            call.steps.forEachIndexed { i, step ->
+                val done = when { i < call.step -> step.reps; i == call.step -> call.done; else -> 0 }
+                val now = i == call.step
+                Row(
+                    Modifier.pixelBox(if (now) Palette.PanelHi else Palette.Inset, border = if (now) step.move.color else Palette.Ink, px = 2.dp, bevel = false)
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Sprite(step.move.art, Modifier.size(30.dp), frame = if (now) null else 0, frameMs = 450)
+                    Spacer(Modifier.width(4.dp))
+                    Label("$done/${step.reps}", pixel(15.sp, if (done == step.reps) Palette.Lime else step.move.color), maxLines = 1, outline = Palette.Ink)
+                }
+                if (i < call.steps.lastIndex) Label(" THEN ", pixel(11.sp, Palette.TextDim), maxLines = 1, outline = Palette.Ink)
+            }
+            Spacer(Modifier.weight(1f))
+            Label("BIG HIT", pixel(11.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
+        }
+        Spacer(Modifier.height(5.dp))
+        StatBar(call.timeLeft, Palette.Gold, Modifier.fillMaxWidth(), height = 6.dp, animate = false)
+    }
+}
+
+/** Pips for a guarded monster's shield: each hit chips one off, a perfect rep two. */
+@Composable
+private fun ShieldPips(state: BattleState) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Label("SHIELD ", pixel(11.sp, Palette.Cyan), maxLines = 1, outline = Palette.Ink)
+        repeat(state.shieldMax) { i ->
+            Box(Modifier.size(width = 7.dp, height = 12.dp).pixelBox(if (i < state.shield) Palette.Cyan else Palette.Inset, px = 1.dp, bevel = false))
+        }
     }
 }
 
@@ -455,7 +596,7 @@ private fun ShiftAlert(state: BattleState, modifier: Modifier) {
             visible = false
         }
         if (visible && state.phase == BattlePhase.FIGHT) {
-            Panel(modifier.padding(end = 34.dp), border = Palette.Orange, padding = 8.dp) {
+            Panel(modifier, border = Palette.Orange, padding = 8.dp) {
                 Label("SHAPE SHIFT!", pixel(20.sp, Palette.Orange), Modifier.align(Alignment.CenterHorizontally), maxLines = 1, outline = Palette.Ink)
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TypeBadge(state.type)
@@ -471,11 +612,11 @@ private fun ShiftAlert(state: BattleState, modifier: Modifier) {
 private fun MonsterPanel(state: BattleState, modifier: Modifier) {
     val monster = state.monster
     val training = state.config.training
-    val danger = state.charge > 0.75f || state.enraged
+    val danger = state.charge > 0.75f || state.enraged || state.windup != null
     // Hits and attacks are counted across the whole stage; a new monster starts from zero, so it
     // does not flinch or swing because of what happened to the one before it.
     val hitsBefore = remember(state.wave) { state.lastHit?.seq ?: 0 }
-    val attacksBefore = remember(state.wave) { state.monsterAttacks }
+    val attacksBefore = remember(state.wave) { state.monsterAttacks + state.wardBlocks }
     Panel(modifier, border = if (state.enraged) Palette.Red else if (monster.boss) Palette.Gold else Palette.Ink, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(64.dp).iconTile(if (monster.boss) Palette.Gold else Palette.Red, px = 2.dp), Alignment.Center) {
@@ -485,7 +626,7 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
                         monster.art, Modifier.size(56.dp),
                         flying = !training && state.type == MonsterType.FLYING,
                         hitKey = (state.lastHit?.seq ?: 0) - hitsBefore,
-                        attackKey = state.monsterAttacks - attacksBefore,
+                        attackKey = state.monsterAttacks + state.wardBlocks - attacksBefore,
                         dead = state.phase == BattlePhase.WON,
                     )
                 }
@@ -507,7 +648,8 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Sprite("ic_sword", Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        StatBar(state.charge, if (danger) Palette.Red else Palette.Gold, Modifier.weight(1f), height = 10.dp, animate = false)
+                        // A wound-up attack shows as a full bar draining toward the hit.
+                        StatBar(state.windup?.timeLeft ?: state.charge, if (danger) Palette.Red else Palette.Gold, Modifier.weight(1f), height = 10.dp, animate = false)
                     }
                 }
             }
@@ -520,9 +662,11 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
                 Sprite(state.type.resist.art, Modifier.size(22.dp), frame = 1, tint = state.type.resist.color)
                 Spacer(Modifier.weight(1f))
                 when {
+                    state.stunned -> Tag("STUNNED", Palette.Cyan)
+                    state.open -> Tag("GUARD BROKEN  x1.5", Palette.Lime)
+                    state.guarding -> ShieldPips(state)
                     state.regenerating -> Tag("HEALING", Palette.Lime)
                     state.enraged -> Tag("ENRAGED", Palette.Red)
-                    state.guarding -> Tag("GUARD UP", Palette.Cyan)
                     state.shiftInSeconds != null -> state.shiftInSeconds?.let { Tag("SHIFTS IN $it", if (it <= 5) Palette.Orange else Palette.Purple) }
                 }
             }
@@ -539,6 +683,8 @@ private fun HitText(state: BattleState) {
             val t = remember { Animatable(0f) }
             LaunchedEffect(Unit) { t.animateTo(1f, tween(900)) }
             val color = when {
+                hit.bonus -> Palette.Gold
+                hit.counter -> Palette.Red
                 hit.power -> Palette.Cyan
                 hit.perfect -> Palette.Gold
                 hit.weak -> Palette.Lime
@@ -548,12 +694,13 @@ private fun HitText(state: BattleState) {
             Row(Modifier.offset(y = (12 - 24 * t.value).dp).alpha(1f - t.value * t.value), verticalAlignment = Alignment.CenterVertically) {
                 Label(
                     (if (state.config.training) "+" else "-") + hit.damage,
-                    pixel((if (hit.power) 40 else if (hit.perfect) 32 else 26).sp, color), maxLines = 1, outline = Palette.Ink,
+                    pixel((if (hit.power || hit.counter || hit.bonus) 40 else if (hit.perfect) 32 else 26).sp, color), maxLines = 1, outline = Palette.Ink,
                 )
                 val note = listOfNotNull(
-                    "POWER STRIKE".takeIf { hit.power }, "PERFECT".takeIf { hit.perfect },
+                    "COMBO CALL".takeIf { hit.bonus }, "COUNTER".takeIf { hit.counter },
+                    hit.skill?.attack?.uppercase(), "PERFECT".takeIf { hit.perfect }, "OPEN".takeIf { hit.open },
                     "SUPER".takeIf { hit.weak }, "RESISTED".takeIf { hit.resisted }, "BLOCKED".takeIf { hit.blocked },
-                ).joinToString(" + ")
+                ).take(2).joinToString(" + ")
                 if (note.isNotEmpty()) Label("  $note!", pixel(15.sp, color), maxLines = 1, outline = Palette.Ink)
             }
         }

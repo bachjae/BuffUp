@@ -1,6 +1,7 @@
 package com.buffup.app
 
 import com.buffup.app.game.Exercise
+import com.buffup.app.pose.ExerciseDetector
 import com.buffup.app.pose.Joint
 import com.buffup.app.pose.Joint.*
 import com.buffup.app.pose.PoseFrame
@@ -114,5 +115,64 @@ class RepCounterTest {
         val unsure = PoseFrame(squat(0f).pts.mapValues { it.value.copy(conf = 0.2f) }, 1f)
         assertFalse(c.update(unsure, 66).tracking)
         assertTrue(c.update(squat(0f), 99).tracking)
+    }
+
+    // ---- Telling the moves apart ---------------------------------------------------------
+
+    private fun reps(c: RepCounter, pose: (Float) -> PoseFrame) = run(c, 3, pose = pose).first
+
+    @Test fun eachCounterOnlyCountsItsOwnMove() {
+        val poses = mapOf<Exercise, (Float) -> PoseFrame>(
+            Exercise.PUSHUP to ::pushUp, Exercise.SQUAT to ::squat, Exercise.SITUP to ::sitUp, Exercise.JACK to { t -> jack(t) },
+        )
+        for ((move, pose) in poses) for (other in Exercise.entries) {
+            val n = reps(RepCounter(other), pose)
+            if (other == move) assertEquals("$other on $move", 3, n) else assertEquals("$other on $move", 0, n)
+        }
+    }
+
+    /** Feeds [n] reps of [pose] to the detector and returns how many reps it credited. */
+    private fun ExerciseDetector.feed(n: Int, pose: (Float) -> PoseFrame, clock: LongArray): Int {
+        var credited = 0
+        repeat(n) {
+            for (i in 0..30) {
+                val t = (if (i <= 15) i else 30 - i) / 15f
+                credited += update(pose(t), clock[0]).reps.size
+                clock[0] += 33
+            }
+            repeat(6) { credited += update(pose(0f), clock[0]).reps.size; clock[0] += 33 }
+        }
+        return credited
+    }
+
+    @Test fun detectsTheMoveWithoutBeingTold() {
+        val d = ExerciseDetector()
+        val clock = longArrayOf(0)
+        assertEquals(3, d.feed(3, ::squat, clock))
+        assertEquals(Exercise.SQUAT, d.current)
+        // Switching takes two reps of the new move, and neither is lost.
+        assertEquals(0, d.feed(1, { t -> jack(t) }, clock))
+        assertEquals(Exercise.SQUAT, d.current)
+        assertEquals(2, d.feed(1, { t -> jack(t) }, clock))
+        assertEquals(Exercise.JACK, d.current)
+        assertEquals(2, d.feed(2, { t -> jack(t) }, clock))
+    }
+
+    @Test fun aSuggestedMoveGivesWayToTheFirstRep() {
+        val d = ExerciseDetector(Exercise.SITUP)
+        val clock = longArrayOf(0)
+        assertEquals(1, d.feed(1, ::pushUp, clock))
+        assertEquals(Exercise.PUSHUP, d.current)
+    }
+
+    @Test fun aMovePickedByHandStaysPut() {
+        val d = ExerciseDetector()
+        val clock = longArrayOf(0)
+        d.pin(Exercise.SQUAT)
+        assertEquals(0, d.feed(4, { t -> jack(t) }, clock))
+        assertEquals(Exercise.SQUAT, d.current)
+        d.unpin()
+        assertEquals(2, d.feed(2, { t -> jack(t) }, clock))
+        assertEquals(Exercise.JACK, d.current)
     }
 }

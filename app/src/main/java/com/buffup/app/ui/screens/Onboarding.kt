@@ -103,8 +103,8 @@ fun OnboardingScreen(startStep: Int = 0, onDone: (String, HeroLook, Difficulty.P
                     Spacer(Modifier.height(16.dp))
                     Step("1", "Prop up your phone", "Lean it against a wall or a water bottle, screen facing you.")
                     Step("2", "Step back", "Stand where the camera sees your whole body.")
-                    Step("3", "Start moving", "Every rep hits the monster. Slow down and it hits back.")
-                    Step("4", "Clear the stage", "Monsters come one after another. Each is weak to one move, and the game switches to it for you.")
+                    Step("3", "Start moving", "Do any of the four moves. The camera spots which one, and every rep hits.")
+                    Step("4", "Dodge and counter", "When a monster winds up, do the move it calls for in time to dodge and strike back.")
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Exercise.entries.forEach {

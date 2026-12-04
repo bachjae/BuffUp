@@ -277,6 +277,7 @@ class GameRulesTest {
         val before = s.combo
         s = s.rep(Exercise.JACK, false)
         assertTrue(s.lastHit!!.power)
+        assertEquals(Exercise.JACK, s.lastHit!!.skill)
         assertEquals((s.config.damage.getValue(Exercise.JACK) * Progression.comboMultiplier(before + 1) * 2).roundToInt(), s.lastHit!!.damage)
         assertEquals(0f, s.charge, 0f)
         assertEquals(0, s.power)
@@ -324,20 +325,31 @@ class GameRulesTest {
         assertEquals(calm.tick(1000, true).charge * BattleConfig.ENRAGE_SPEED, angry.tick(1000, true).charge, 0.0001f)
     }
 
-    @Test fun guardedMonstersBlockUntilTheComboBuilds() {
-        var s = duel(MonsterType.HEAVY, Trait.GUARD, effort = 20f)
+    @Test fun guardedMonstersBlockUntilTheShieldBreaksThenOpenUp() {
+        var s = duel(MonsterType.HEAVY, Trait.GUARD, effort = 20f).copy(heroHp = 99_999)
         val open = duel(MonsterType.HEAVY, effort = 20f)
         assertTrue(s.guarding)
+        assertEquals(s.config.guardReps(Exercise.SQUAT), s.shield)
         s = s.rep(Exercise.SQUAT, false)
         assertTrue(s.lastHit!!.blocked)
         assertEquals((open.rep(Exercise.SQUAT, false).lastHit!!.damage * BattleConfig.GUARD_BLOCK).roundToInt(), s.lastHit!!.damage)
-        repeat(BattleConfig.GUARD_COMBO - 1) { s = s.rep(Exercise.SQUAT, false) }
-        assertFalse("the fourth rep in a row breaks through", s.lastHit!!.blocked)
-        assertFalse(s.guarding)
-        // Let the combo drop and the guard is back up; a power strike ignores it.
-        s = s.copy(heroHp = 9999).tick(60_000, true)
-        assertTrue(s.guarding)
-        assertFalse(s.copy(power = s.config.powerMax).rep(Exercise.SQUAT, false).lastHit!!.blocked)
+        s = s.rep(Exercise.SQUAT, true) // a perfect rep chips two off the shield
+        assertEquals(s.shieldMax - 3, s.shield)
+        while (s.guarding) s = s.rep(Exercise.SQUAT, false)
+        assertEquals(1, s.guardBreaks)
+        assertTrue(s.open)
+        s = s.rep(Exercise.SQUAT, false)
+        assertTrue(s.lastHit!!.open)
+        assertFalse(s.lastHit!!.blocked)
+        // Once the opening passes, the shield is back at full strength.
+        s = s.tick(BattleConfig.OPEN_MAX_MS, true)
+        assertFalse(s.open)
+        assertEquals(s.shieldMax, s.shield)
+        // A skill smashes straight through it.
+        val smashed = s.copy(power = s.config.powerMax).rep(Exercise.PUSHUP, false)
+        assertFalse(smashed.lastHit!!.blocked)
+        assertTrue(smashed.open)
+        assertEquals(0, duel(MonsterType.HEAVY).shield)
     }
 
     @Test fun comboDropsAfterItsWindow() {
@@ -352,9 +364,101 @@ class GameRulesTest {
         val s = fight()
         val interval = s.monster.attackIntervalMs
         assertEquals(s.config.heroMaxHp, s.tick(interval * 3, false).heroHp)
-        val hit = s.tick(interval, true)
-        assertEquals(s.config.heroMaxHp - s.monster.attack, hit.heroHp)
+        // A full charge winds up a big attack rather than landing at once.
+        val windup = s.tick(interval, true)
+        val w = windup.windup!!
+        assertEquals(s.type.dodge, w.dodge)
+        assertEquals(s.config.heroMaxHp, windup.heroHp)
+        val hit = windup.tick(w.leftMs, true)
+        assertEquals(null, hit.windup)
+        // It lands harder by as much as the wind-up delayed it.
+        val scale = 1f + w.totalMs.toFloat() / interval * BattleConfig.WINDUP_CREDIT
+        assertEquals(s.config.heroMaxHp - (s.monster.attack * scale).roundToInt(), hit.heroHp)
         assertEquals(1, hit.monsterAttacks)
+    }
+
+    @Test fun dodgingAWindupCountersIt() {
+        var s = duel(MonsterType.HEAVY, effort = 20f) // a slam: jump out of the way
+        s = s.tick(s.monster.attackIntervalMs, true)
+        val w = s.windup!!
+        assertEquals(Exercise.JACK, w.dodge)
+        assertEquals(s.config.dodgeReps(Exercise.JACK), w.need)
+        val plain = s.rep(Exercise.JACK, false).copy(windup = null)
+        repeat(w.need - 1) { s = s.rep(Exercise.JACK, false) }
+        assertEquals(w.need - 1, s.windup!!.done)
+        s = s.rep(Exercise.SQUAT, false) // other moves still hit, but do not dodge
+        assertEquals(w.need - 1, s.windup!!.done)
+        s = s.rep(Exercise.JACK, false)
+        assertEquals(null, s.windup)
+        assertTrue(s.lastHit!!.counter)
+        assertEquals(1, s.dodges)
+        assertTrue(s.lastHit!!.damage >= plain.lastHit!!.damage * 2 - 1)
+        assertEquals(s.config.heroMaxHp, s.tick(w.totalMs, true).heroHp)
+        // On the floor nobody rolls over mid-fight: the hero braces with the move that works.
+        assertEquals(Exercise.PUSHUP, MonsterType.ARMORED.dodge)
+        assertEquals(Exercise.SQUAT, MonsterType.FLYING.dodge)
+    }
+
+    @Test fun dodgeWindowsFitTheHero() {
+        val beginner = BattleConfig.from(GameSave().calibrated(Difficulty.preset(Difficulty.Preset.BEGINNER)), GameData.stage(1))
+        val athlete = BattleConfig.from(GameSave().calibrated(Difficulty.preset(Difficulty.Preset.ATHLETE)), GameData.stage(1))
+        Exercise.entries.forEach {
+            assertTrue(beginner.dodgeWindowMs(it) >= athlete.dodgeWindowMs(it))
+            // Always a burst: quicker than a steady pace, but never more than test pace.
+            val window = beginner.dodgeWindowMs(it) - BattleConfig.REACT_MS
+            assertEquals(beginner.dodgeReps(it) * beginner.repMs(it) * BattleConfig.DODGE_PACE, window.toFloat(), 1f)
+        }
+    }
+
+    @Test fun skillsDependOnTheMoveThatSpendsThePower() {
+        val base = duel(MonsterType.HEAVY, effort = 30f).let { it.copy(heroHp = it.config.heroMaxHp / 2) }
+        fun spend(ex: Exercise) = base.copy(power = base.config.powerMax).rep(ex, false)
+        fun plain(ex: Exercise) = base.rep(ex, false).lastHit!!.damage
+        val strike = spend(Exercise.PUSHUP)
+        assertEquals(Exercise.PUSHUP, strike.lastHit!!.skill)
+        assertEquals(plain(Exercise.PUSHUP) * 2 * BattleConfig.STRIKE_BONUS, strike.lastHit!!.damage.toFloat(), 1.5f)
+        // A stomp stuns: no charging and no wind-up while it lasts.
+        val stomp = spend(Exercise.SQUAT).copy(windup = null)
+        assertTrue(stomp.stunned)
+        assertEquals(0f, stomp.tick(BattleConfig.STUN_MS - 100, true).charge, 0f)
+        assertNotEquals(0f, stomp.tick(BattleConfig.STUN_MS, true).tick(2000, true).charge)
+        val waiting = base.tick(base.monster.attackIntervalMs, true)
+        assertEquals(null, waiting.copy(power = base.config.powerMax).rep(Exercise.SQUAT, false).windup)
+        // A core blast heals; a storm flurry wards off the next hit completely.
+        assertEquals(base.heroHp + (base.config.heroMaxHp * BattleConfig.BLAST_HEAL).roundToInt(), spend(Exercise.SITUP).heroHp)
+        val warded = spend(Exercise.JACK)
+        assertTrue(warded.ward)
+        var t = warded.tick(warded.monster.attackIntervalMs, true)
+        t = t.tick(t.windup!!.leftMs, true)
+        assertEquals(warded.heroHp, t.heroHp)
+        assertFalse(t.ward)
+        assertEquals(1, t.wardBlocks)
+    }
+
+    @Test fun calledCombosPayOffWhenFinishedInTime() {
+        var s = duel(MonsterType.HEAVY, effort = 30f).copy(heroHp = 99_999)
+        s = s.copy(sinceCallMs = BattleConfig.CALL_EVERY_MS - 1).tick(1, false)
+        assertEquals("only while in frame", null, s.call)
+        s = s.tick(1, true)
+        val call = s.call!!
+        assertEquals(listOf(Exercise.SQUAT, Exercise.JACK), call.steps.map { it.move })
+        val before = s.monsterHp
+        call.steps.forEach { step -> repeat(step.reps) { s = s.rep(step.move, false) } }
+        assertEquals(null, s.call)
+        assertEquals(1, s.callsWon)
+        assertTrue(s.lastHit!!.bonus)
+        assertTrue(before - s.monsterHp > (s.monster.maxHp * BattleConfig.CALL_BONUS).toInt())
+        // The next one starts with the other move, and running out of time costs nothing.
+        s = s.copy(windup = null, sinceCallMs = BattleConfig.CALL_EVERY_MS).tick(1, true)
+        assertEquals(Exercise.JACK, s.call!!.steps.first().move)
+        val hp = s.heroHp
+        s = s.copy(charge = 0f).tick(s.call!!.leftMs, true)
+        assertEquals(null, s.call)
+        assertEquals(1, s.callsMissed)
+        assertEquals(hp, s.heroHp)
+        // Floor fights ask for a burst of the move that works.
+        val floor = duel(MonsterType.ARMORED).copy(sinceCallMs = BattleConfig.CALL_EVERY_MS).tick(1, true)
+        assertEquals(listOf(Exercise.PUSHUP), floor.call!!.steps.map { it.move })
     }
 
     @Test fun repsStaggerTheMonster() {
@@ -413,7 +517,8 @@ class GameRulesTest {
         var guard = 0
         while (!s.finished && guard++ < 50_000) {
             if (s.phase == BattlePhase.REST) { s = s.tick(s.restMs, true); continue }
-            val move = s.type.weak
+            // Dodge a wound-up attack when one is coming, otherwise keep hitting its weakness.
+            val move = s.windup?.dodge ?: s.type.weak
             val interval = (Difficulty.TEST_SECONDS * 1000f / (save.tested(move) * pace)).toLong()
             var waited = 0L
             while (waited < interval && !s.finished) { s = s.tick(100, true); waited += 100 }

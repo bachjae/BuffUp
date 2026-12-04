@@ -318,7 +318,7 @@ object GameData {
         Relic(RELIC_WIND, "Second Wind", "r_wind", "Heal twice as much between monsters", 350),
         Relic(RELIC_LENS, "Focus Crystal", "r_lens", "Perfect reps deal double damage", 400),
         Relic(RELIC_BRACER, "Guard Shield", "r_bracer", "Monster hits hurt 20% less", 450),
-        Relic(RELIC_DRUM, "War Axe", "r_drum", "Power strikes charge in 9 reps", 500),
+        Relic(RELIC_DRUM, "War Axe", "r_drum", "Skills charge in 9 reps", 500),
         Relic(RELIC_PLATE, "Titan Plate", "r_plate", "+80 max HP", 600),
     )
 
@@ -353,8 +353,8 @@ object GameData {
         Cosmetic("w_mace", Slot.WEAPON, 4, "Great Axe", bossOf(3), "Sit-ups +10% damage"),
         Cosmetic("w_staff", Slot.WEAPON, 5, "Storm Staff", bossOf(2), "Jumping jacks +10% damage"),
         Cosmetic("w_saber", Slot.WEAPON, WEAPON_SABER, "Greatsword", bossOf(1), "All moves +5% damage"),
-        Cosmetic("w_flail", Slot.WEAPON, WEAPON_FLAIL, "Siege Crossbow", bossOf(4), "Power strikes hit 2.5x instead of 2x"),
-        Cosmetic("w_scythe", Slot.WEAPON, WEAPON_SCYTHE, "Healing Wand", bossOf(5), "Power strikes heal 5% HP"),
+        Cosmetic("w_flail", Slot.WEAPON, WEAPON_FLAIL, "Siege Crossbow", bossOf(4), "Skills hit 2.5x instead of 2x"),
+        Cosmetic("w_scythe", Slot.WEAPON, WEAPON_SCYTHE, "Healing Wand", bossOf(5), "Skills heal 5% HP"),
     )
 
     fun cosmetics(slot: Slot): List<Cosmetic> = cosmetics.filter { it.slot == slot }

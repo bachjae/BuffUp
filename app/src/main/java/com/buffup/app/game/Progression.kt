@@ -152,7 +152,7 @@ object Progression {
             Quest(QUEST_COMBO, "Reach a ${combo}x combo", "ic_flame", combo, 30, 30),
             Quest(QUEST_PERFECT, "Land $perfect perfect reps", "ic_star", perfect, 40, 30),
             Quest(QUEST_KILLS, "Defeat 6 monsters", "ic_skull", 6, 50, 40),
-            Quest(QUEST_POWER, "Land 3 power strikes", "ic_bolt", 3, 40, 30),
+            Quest(QUEST_POWER, "Unleash 3 skills", "ic_bolt", 3, 40, 30),
         ).shuffled(rng).take(2)
         return listOf(Quest(QUEST_REPS, "Do $reps ${ex.label.lowercase()}", ex.art, reps, 40, 30, ex)) + others
     }

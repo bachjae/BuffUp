@@ -227,7 +227,14 @@ private fun StageNode(
  * effective, down for resisted.
  */
 @Composable
-fun ExercisePicker(selected: Exercise, onSelect: (Exercise) -> Unit, modifier: Modifier = Modifier, type: MonsterType? = null) {
+fun ExercisePicker(
+    selected: Exercise,
+    onSelect: (Exercise) -> Unit,
+    modifier: Modifier = Modifier,
+    type: MonsterType? = null,
+    /** A word on the selected tile, such as whether the camera picked it. */
+    badge: String? = null,
+) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Exercise.entries.forEach { ex ->
             val on = ex == selected
@@ -242,6 +249,9 @@ fun ExercisePicker(selected: Exercise, onSelect: (Exercise) -> Unit, modifier: M
                     1.5f -> Sprite("ic_up", Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp))
                     0.5f -> Sprite("ic_down", Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp))
                     else -> Unit
+                }
+                if (on && badge != null) {
+                    Label(badge, pixel(9.sp, Palette.Text), Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp), maxLines = 1, outline = Palette.Ink)
                 }
             }
         }
