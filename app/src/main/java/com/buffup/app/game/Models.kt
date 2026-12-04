@@ -248,6 +248,30 @@ data class GameSave(
     val activeMs: Long = 0,
     val bestGauntlet: Int = 0,
     val trophiesClaimed: Set<String> = emptySet(),
+    /** Sets of work a day must reach to count toward the streak and open the daily loot. */
+    val goalSets: Int = Daily.DEFAULT_GOAL,
+    /** Sets of work per calendar day, from fights and logged workouts. Old days are dropped. */
+    val setsLog: Map<Long, Float> = emptyMap(),
+    /** Banked streak freezes. One is spent for each missed day, so a streak survives it. */
+    val freezes: Int = 0,
+    /** Days a freeze covered at the last day change, shown once on the home screen. */
+    val freezeNotice: Int = 0,
+    /** The week (its Monday) the raid boss's damage belongs to. */
+    val raidWeek: Long = -1,
+    val raidDamage: Float = 0f,
+    /** True once this week's raid boss has fallen and its reward was taken. */
+    val raidClaimed: Boolean = false,
+    val raidsWon: Int = 0,
+    /** Logged gym and home workouts, newest first. */
+    val workouts: List<WorkoutLog> = emptyList(),
+    /** Personal records per lift. */
+    val bests: Map<Lift, LiftBest> = emptyMap(),
+    val useKg: Boolean = false,
+    val remindersOn: Boolean = true,
+    /** Minutes after midnight for the daily reminder. */
+    val reminderMinutes: Int = 18 * 60,
+    val workoutsLogged: Int = 0,
+    val recordsSet: Int = 0,
 )
 
 /** What a finished battle or training session reports back. */
@@ -285,4 +309,8 @@ data class RewardSummary(
     val newRecord: Boolean = false,
     /** Trophies that became claimable because of this result. */
     val newTrophies: List<Trophy> = emptyList(),
+    /** True when this session took the day past its goal. */
+    val goalMet: Boolean = false,
+    /** Sets this session dealt to the weekly raid boss. */
+    val raidSets: Float = 0f,
 )

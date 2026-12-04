@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,16 +58,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.body
+import com.buffup.app.ui.theme.onColor
+import com.buffup.app.ui.theme.overArt
 import com.buffup.app.ui.theme.pixel
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Outline thickness of the UI frame; corner radii and insets are multiples of it. */
+/** Base unit of the UI frame; corner radii and insets are multiples of it. */
 val Px = 3.dp
 
 /**
- * Text, optionally with a dark outline so it stays readable on scenes and coloured buttons.
- * The outline is the same text stroked underneath, nudged down a little for weight.
+ * Text. [outline] is a hint that the text sits over artwork; it gets a soft shadow there
+ * rather than a stroke.
  *
  * A one-line label shrinks to fit the room it is given rather than being cut off, so names and
  * numbers stay whole on narrow phones.
@@ -80,34 +83,18 @@ fun Label(
     maxLines: Int = Int.MAX_VALUE,
     outline: Color? = null,
 ) {
-    val base = if (align != null) style.copy(textAlign = align) else style
+    var base = if (align != null) style.copy(textAlign = align) else style
+    if (outline != null && style.shadow == null) base = base.overArt()
     val fit = if (maxLines == 1) {
         TextAutoSize.StepBased(minFontSize = base.fontSize * 0.55f, maxFontSize = base.fontSize, stepSize = 0.5.sp)
     } else null
-    if (outline == null) {
-        BasicText(text, modifier, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
-        return
-    }
-    val density = LocalDensity.current
-    val width = with(density) { (base.fontSize.toPx() / 4.5f).coerceIn(3f, 5.dp.toPx()) }
-    // The layers hug the text, so the box places them where the alignment asks.
-    val place = when (align) {
-        TextAlign.Center -> Alignment.TopCenter
-        TextAlign.End, TextAlign.Right -> Alignment.TopEnd
-        else -> Alignment.TopStart
-    }
-    Box(modifier, contentAlignment = place) {
-        val under = base.copy(color = outline, drawStyle = Stroke(width, join = StrokeJoin.Round))
-        BasicText(text, Modifier.offset(y = 1.5.dp), style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
-        BasicText(text, style = under, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
-        BasicText(text, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
-    }
+    BasicText(text, modifier, style = base, maxLines = maxLines, overflow = TextOverflow.Ellipsis, autoSize = fit)
 }
 
 /**
- * The frame every panel, button and chip shares: a soft drop shadow, a thick dark outline,
- * a top-lit gradient fill and an inner highlight, so surfaces look moulded rather than flat.
- * [bevel] off gives a sunken well instead: darker at the top, no gloss.
+ * The surface every card, button and chip shares: a flat rounded fill with a hairline edge a
+ * shade lighter, so layers read without heavy shadows. [bevel] off gives a recessed well
+ * instead: a shade darker, no edge.
  */
 fun Modifier.pixelBox(
     fill: Color,
@@ -115,32 +102,25 @@ fun Modifier.pixelBox(
     bevel: Boolean = true,
     px: Dp = Px,
 ): Modifier = drawBehind {
-    val p = px.toPx()
-    val radius = CornerRadius(p * 3.2f)
-    val inner = CornerRadius(p * 2.3f)
-    if (bevel) {
-        drawRoundRect(Color.Black.copy(alpha = 0.35f), Offset(0f, p * 1.2f), size, radius)
+    val r = CornerRadius(px.toPx() * 4.5f)
+    val edge = 1.dp.toPx()
+    val highlight = border != Palette.Ink
+    drawRoundRect(if (bevel) fill else lerp(fill, Color.Black, 0.18f), cornerRadius = r)
+    val line = when {
+        highlight -> border
+        bevel -> lerp(fill, Color.White, 0.09f)
+        else -> null
     }
-    drawRoundRect(border, cornerRadius = radius)
-    val area = Size(size.width - 2 * p, size.height - 2 * p)
-    if (area.width <= 0f || area.height <= 0f) return@drawBehind
-    val top = if (bevel) lerp(fill, Color.White, 0.16f) else lerp(fill, Color.Black, 0.28f)
-    val bottom = if (bevel) lerp(fill, Color.Black, 0.2f) else fill
-    drawRoundRect(Brush.verticalGradient(listOf(top, bottom), p, size.height - p), Offset(p, p), area, inner)
-    if (bevel && size.height > 7 * p) {
-        // A rim of light just inside the outline, and a gloss across the upper half.
+    if (line != null) {
+        val w = if (highlight) edge * 2 else edge
         drawRoundRect(
-            Color.White.copy(alpha = 0.22f), Offset(p * 1.5f, p * 1.5f),
-            Size(size.width - 3 * p, size.height - 3 * p), CornerRadius(p * 1.9f), style = Stroke(p * 0.5f),
-        )
-        drawRoundRect(
-            Color.White.copy(alpha = 0.1f), Offset(p * 2f, p * 2f),
-            Size(size.width - 4 * p, (size.height - 4 * p) * 0.45f), CornerRadius(p * 1.6f),
+            line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w),
+            CornerRadius(r.x - w / 2), style = Stroke(w),
         )
     }
 }
 
-/** A raised stone slab that groups related content. */
+/** A card that groups related content. */
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
@@ -152,13 +132,13 @@ fun Panel(
     Column(modifier.pixelBox(color, border).padding(Px).padding(padding), content = content)
 }
 
-/** A sunken well inside a panel, for values and secondary content. */
+/** A recessed well inside a card, for values and secondary content. */
 @Composable
 fun Inset(modifier: Modifier = Modifier, padding: Dp = 10.dp, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.pixelBox(Palette.Inset, bevel = false).padding(Px).padding(padding), content = content)
 }
 
-/** An arcade button: a bevelled slab sitting on a darker lip that it sinks onto when pressed. */
+/** A solid pill button that dips slightly while pressed. */
 @Composable
 fun PixelButton(
     text: String,
@@ -173,36 +153,31 @@ fun PixelButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val face = if (enabled) color else Palette.PanelLo
-    val lip = 5.dp
-    val sink by animateDpAsState(if (pressed && enabled) lip else 0.dp, tween(60), label = "sink")
-    Box(
+    val face = if (enabled) color else Palette.PanelHi
+    val ink = if (enabled) face.onColor() else Palette.TextDim
+    val scale by animateFloatAsState(if (pressed && enabled) 0.96f else 1f, tween(90), label = "press")
+    Row(
         modifier
             .defaultMinSize(minWidth = 48.dp)
-            .height(height + lip)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            .height(height)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .drawBehind { drawRoundRect(face, cornerRadius = CornerRadius(size.height / 2)) }
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.matchParentSize().padding(top = lip).pixelBox(lerp(face, Color.Black, 0.45f), bevel = false))
-        Row(
-            Modifier.fillMaxWidth().height(height).offset(y = sink).pixelBox(face).padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                Sprite(icon, Modifier.size((fontSize + 4).dp), tint = iconTint)
-                if (text.isNotEmpty()) Spacer(Modifier.width(8.dp))
-            }
-            if (text.isNotEmpty()) {
-                Label(
-                    text, pixel(fontSize.sp, if (enabled) Palette.Text else Palette.TextDim),
-                    maxLines = 1, outline = if (enabled) Palette.Ink else null,
-                )
-            }
+        if (icon != null) {
+            Sprite(icon, Modifier.size((fontSize + 2).dp), tint = iconTint ?: if (icon.isSymbol()) ink else null)
+            if (text.isNotEmpty()) Spacer(Modifier.width(8.dp))
+        }
+        if (text.isNotEmpty()) {
+            Label(text.uppercase(), pixel(fontSize.sp, ink).copy(letterSpacing = 0.8.sp), maxLines = 1)
         }
     }
 }
 
-/** A framed bar. [fraction] animates so damage and XP visibly drain or fill. */
+/** A rounded progress track. [fraction] animates so damage and XP visibly drain or fill. */
 @Composable
 fun StatBar(
     fraction: Float,
@@ -213,76 +188,82 @@ fun StatBar(
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val target = fraction.coerceIn(0f, 1f)
-    val shown by animateFloatAsState(target, tween(if (animate) 250 else 0), label = "bar")
-    val px = if (height < 14.dp) 2.dp else Px
-    Box(modifier.height(height).pixelBox(Palette.Inset, bevel = false, px = px).padding(px)) {
-        Box(
-            Modifier.fillMaxHeight().fillMaxWidth(shown).drawBehind {
-                val r = CornerRadius(size.height / 2.6f)
-                drawRoundRect(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.25f), lerp(color, Color.Black, 0.18f))), cornerRadius = r)
-                drawRoundRect(
-                    Color.White.copy(alpha = 0.35f), Offset(size.height * 0.2f, size.height * 0.14f),
-                    Size((size.width - size.height * 0.4f).coerceAtLeast(0f), size.height * 0.26f), CornerRadius(size.height),
-                )
+    val shown by animateFloatAsState(target, tween(if (animate) 300 else 0), label = "bar")
+    Box(
+        modifier.height(height).drawBehind {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(Palette.Line, cornerRadius = r)
+            if (shown > 0f) {
+                val w = (size.width * shown).coerceAtLeast(size.height)
+                drawRoundRect(color, size = Size(w, size.height), cornerRadius = r)
             }
-        )
-        content()
-    }
+        },
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
-/** An icon and a value in a dark pill, e.g. gold or streak. */
+/** An icon and a value in a pill, e.g. gold or streak. */
 @Composable
 fun Counter(icon: String, text: String, modifier: Modifier = Modifier, color: Color = Palette.Text) {
     Row(
-        modifier.height(34.dp).pixelBox(Palette.Inset, px = 2.dp).padding(start = 6.dp, end = 10.dp),
+        modifier.height(34.dp).pixelBox(Palette.Panel, px = 2.dp).padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Sprite(icon, Modifier.size(22.dp))
+        Sprite(icon, Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Label(text, pixel(16.sp, color), maxLines = 1, outline = Palette.Ink)
+        Label(text, pixel(16.sp, color), maxLines = 1)
     }
 }
 
+/** A small tinted chip. */
 @Composable
 fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
     Label(
-        text, pixel(11.sp, Palette.Text), outline = Palette.Ink, maxLines = 1,
-        modifier = modifier.pixelBox(color, px = 2.dp, bevel = false).padding(horizontal = 7.dp, vertical = 3.dp),
+        text.uppercase(), pixel(11.sp, lerp(color, Color.White, 0.25f)).copy(letterSpacing = 0.6.sp), maxLines = 1,
+        modifier = modifier
+            .drawBehind { drawRoundRect(color.copy(alpha = 0.2f), cornerRadius = CornerRadius(size.height / 2)) }
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Label(text.uppercase(), pixel(15.sp, Palette.Title), modifier.padding(top = 6.dp), maxLines = 1, outline = Palette.Ink)
+    Label(
+        text.uppercase(), body(12.sp, Palette.TextDim, bold = true).copy(letterSpacing = 1.2.sp),
+        modifier.padding(top = 8.dp, bottom = 2.dp), maxLines = 1,
+    )
 }
 
 @Composable
 fun Stars(count: Int, modifier: Modifier = Modifier, size: Dp = 16.dp) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        repeat(3) { Sprite(if (it < count) "ic_star" else "ic_star_off", Modifier.size(size)) }
+        repeat(3) {
+            if (it < count) Sprite("ic_star", Modifier.size(size)) else Sprite("ic_star_off", Modifier.size(size), tint = Palette.Line)
+        }
     }
 }
 
 @Composable
 fun IconButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = Palette.Text) {
     Box(
-        modifier.size(48.dp).pixelBox(Palette.Panel)
+        modifier.size(44.dp).drawBehind { drawCircle(Palette.PanelHi.copy(alpha = 0.85f)) }
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Sprite(icon, Modifier.size(24.dp), tint = tint) }
+    ) { Sprite(icon, Modifier.size(22.dp), tint = if (icon.isSymbol()) tint else null) }
 }
 
-/** Slowly turning rays behind something worth celebrating. */
+/** A slowly turning, softly fading fan of light behind something worth celebrating. */
 @Composable
 fun Sunburst(color: Color, modifier: Modifier = Modifier) {
     val turn by rememberInfiniteTransition(label = "sunburst")
-        .animateFloat(0f, 360f, infiniteRepeatable(tween(24_000, easing = LinearEasing)), label = "turn")
+        .animateFloat(0f, 360f, infiniteRepeatable(tween(30_000, easing = LinearEasing)), label = "turn")
     Canvas(modifier) {
         val r = size.maxDimension
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = color.alpha * 0.9f), Color.Transparent), center, r * 0.45f), r * 0.45f)
         rotate(turn) {
             for (i in 0 until 12) {
                 val a0 = Math.toRadians(i * 30.0)
-                val a1 = Math.toRadians(i * 30.0 + 15.0)
+                val a1 = Math.toRadians(i * 30.0 + 9.0)
                 drawPath(
                     Path().apply {
                         moveTo(center.x, center.y)
@@ -290,7 +271,7 @@ fun Sunburst(color: Color, modifier: Modifier = Modifier) {
                         lineTo(center.x + r * cos(a1).toFloat(), center.y + r * sin(a1).toFloat())
                         close()
                     },
-                    color,
+                    Brush.radialGradient(listOf(color.copy(alpha = color.alpha * 0.5f), Color.Transparent), center, r * 0.6f),
                 )
             }
         }
@@ -306,20 +287,20 @@ fun BodyText(text: String, modifier: Modifier = Modifier, color: Color = Palette
 /** A dialog's heading: a centred title with a close button, so there is always a visible way out. */
 @Composable
 fun DialogTitle(text: String, onClose: () -> Unit) {
-    Box(Modifier.fillMaxWidth(), Alignment.Center) {
-        Label(text, pixel(22.sp, Palette.Title), Modifier.padding(horizontal = 44.dp), maxLines = 1, outline = Palette.Ink)
+    Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp), Alignment.Center) {
+        Label(text.uppercase(), pixel(22.sp, Palette.Title), Modifier.padding(horizontal = 44.dp), maxLines = 1)
         Box(
-            Modifier.align(Alignment.CenterEnd).size(36.dp).pixelBox(Palette.PanelLo, px = 2.dp)
+            Modifier.align(Alignment.CenterEnd).size(36.dp).drawBehind { drawCircle(Palette.PanelHi) }
                 .clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose),
             Alignment.Center,
-        ) { Sprite("ic_close", Modifier.size(16.dp)) }
+        ) { Sprite("ic_close", Modifier.size(18.dp), tint = Palette.TextDim) }
     }
 }
 
 /** A thin rule between rows of a list. */
 @Composable
 fun Divider() {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).drawBehind { drawRect(Palette.PanelLo) })
+    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(1.dp).drawBehind { drawRect(Palette.Line) })
 }
 
 /**
@@ -334,7 +315,7 @@ fun DialogPanel(
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().pixelBox(Palette.Panel, border).padding(Px).padding(10.dp)) {
+    Column(modifier.fillMaxWidth().pixelBox(Palette.Panel, border, px = 5.dp).padding(Px).padding(12.dp)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = content)
         if (footer != null) {
             Spacer(Modifier.height(10.dp))

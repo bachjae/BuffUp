@@ -3,6 +3,10 @@ package com.buffup.app.game
 import com.buffup.app.game.Difficulty.capacity
 import com.buffup.app.game.Difficulty.ratingAfter
 import com.buffup.app.game.Difficulty.tested
+import com.buffup.app.game.Daily.frozenThrough
+import com.buffup.app.game.Daily.goalMet
+import com.buffup.app.game.Daily.withWork
+import com.buffup.app.game.Gym.effort
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -153,10 +157,15 @@ object Progression {
         return listOf(Quest(QUEST_REPS, "Do $reps ${ex.label.lowercase()}", ex.art, reps, 40, 30, ex)) + others
     }
 
-    /** Clears quest progress when the calendar day has changed. */
-    fun GameSave.rolledToDay(day: Long): GameSave =
-        if (questDay == day) this
-        else copy(questDay = day, questProgress = emptyMap(), questsClaimed = emptySet())
+    /**
+     * Brings the save to [day]: spends streak freezes on any days missed, and clears quest
+     * progress when the calendar day has changed.
+     */
+    fun GameSave.rolledToDay(day: Long): GameSave {
+        val frozen = frozenThrough(day)
+        return if (frozen.questDay == day) frozen
+        else frozen.copy(questDay = day, questProgress = emptyMap(), questsClaimed = emptySet())
+    }
 
     fun GameSave.questProgress(q: Quest): Int = (questProgress[q.id] ?: 0).coerceAtMost(q.target)
 
@@ -165,20 +174,6 @@ object Progression {
     fun GameSave.claimQuest(q: Quest): GameSave =
         if (!canClaim(q)) this
         else copy(gold = gold + q.rewardGold, xp = xp + q.rewardXp, questsClaimed = questsClaimed + q.id)
-
-    /** Streak as it should be shown today: it is lost once a full day is skipped. */
-    fun GameSave.currentStreak(today: Long): Int =
-        if (lastActiveDay >= today - 1) streak else 0
-
-    // ---- Daily chest ---------------------------------------------------------------------
-
-    fun GameSave.chestReady(today: Long): Boolean = chestDay != today
-
-    /** Gold in today's chest. It grows with the streak, so showing up every day pays. */
-    fun GameSave.chestGold(today: Long): Int = 25 + 10 * currentStreak(today).coerceAtMost(10)
-
-    fun GameSave.claimChest(today: Long): GameSave =
-        if (!chestReady(today)) this else copy(gold = gold + chestGold(today), chestDay = today)
 
     // ---- Trophies ------------------------------------------------------------------------
 
@@ -296,12 +291,6 @@ object Progression {
         add(QUEST_POWER, result.powerStrikes)
         progress[QUEST_COMBO] = maxOf(progress[QUEST_COMBO] ?: 0, result.bestCombo)
 
-        var streak = save.streak
-        var extended = false
-        if (totalReps > 0 && save.lastActiveDay != today) {
-            streak = if (save.lastActiveDay == today - 1) save.streak + 1 else 1
-            extended = true
-        }
 
         val record = SessionRecord(
             day = today,
@@ -321,15 +310,14 @@ object Progression {
         val newRecord = gauntlet && result.kills > save.bestGauntlet
         val rating = save.ratingAfter(result, stars)
 
-        val updated = save.copy(
+        val worked = save.withWork(today, effort)
+        val extended = worked.lastActiveDay == today && save.lastActiveDay != today
+        val updated = worked.copy(
             xp = save.xp + xpGain,
             gold = save.gold + goldGain,
             statXp = newStatXp,
             totalReps = newTotals,
             stageStars = newStars,
-            streak = streak,
-            bestStreak = maxOf(save.bestStreak, streak),
-            lastActiveDay = if (totalReps > 0) today else save.lastActiveDay,
             questProgress = progress,
             battlesWon = save.battlesWon + if (wonStage) 1 else 0,
             bestCombo = maxOf(save.bestCombo, result.bestCombo),
@@ -353,8 +341,10 @@ object Progression {
             levelBefore = save.level(),
             levelAfter = updated.level(),
             statLevelUps = statUps,
-            streak = streak,
+            streak = updated.streak,
             streakExtended = extended,
+            goalMet = !save.goalMet(today) && updated.goalMet(today),
+            raidSets = effort,
             newItems = GameData.cosmetics.filter { updated.owns(it) && !save.owns(it) },
             ratingBefore = save.rating,
             ratingAfter = rating,
@@ -362,5 +352,83 @@ object Progression {
             newTrophies = GameData.trophies.filter { updated.canClaim(it) && !save.canClaim(it) },
         )
         return updated to summary
+    }
+
+    // ---- Logged workouts ----------------------------------------------------------------
+
+    /**
+     * Logs a workout done away from the camera. Each working set counts as a set of effort for
+     * the stat its lift trains: it earns experience, gold and stat points, counts toward the
+     * daily goal and the streak, hits the raid boss, and can set personal records.
+     */
+    fun applyLog(save0: GameSave, entries0: List<LogEntry>, today: Long): Pair<GameSave, LogSummary> {
+        val save = save0.rolledToDay(today)
+        val entries = entries0.map { e -> e.copy(sets = e.sets.take(Gym.MAX_SETS).filter { Gym.effort(e.lift, it) > 0f }) }
+            .filter { it.sets.isNotEmpty() }
+        val sets = entries.sumOf { effort(it).toDouble() }.toFloat()
+        val xpGain = (sets * Gym.XP_PER_SET).roundToInt()
+        val goldGain = (sets * Gym.GOLD_PER_SET).roundToInt()
+
+        val newStatXp = save.statXp.toMutableMap()
+        val statUps = mutableListOf<Pair<Exercise, Int>>()
+        val ceiling = statXpForLevel(save.statCap())
+        for ((stat, statSets) in entries.groupBy { it.lift.stat }.mapValues { (_, es) -> es.sumOf { effort(it).toDouble() }.toFloat() }) {
+            val had = newStatXp[stat] ?: 0f
+            val before = statLevel(had)
+            newStatXp[stat] = maxOf(had, (had + statSets * STAT_PER_SET).coerceAtMost(ceiling))
+            val after = statLevel(newStatXp[stat] ?: 0f)
+            if (after > before) statUps += stat to after
+        }
+
+        val bests = save.bests.toMutableMap()
+        val records = mutableListOf<Pair<Lift, String>>()
+        for (e in entries) {
+            val (best, beaten) = Gym.records(bests[e.lift], e, today, save.useKg)
+            bests[e.lift] = best
+            beaten.forEach { records += e.lift to it }
+        }
+
+        // Bodyweight moves the camera also counts feed today's rep quest and the rep totals.
+        val camera = mapOf(Lift.PUSHUP to Exercise.PUSHUP, Lift.AIR_SQUAT to Exercise.SQUAT, Lift.SITUP to Exercise.SITUP, Lift.JACKS to Exercise.JACK)
+        val reps = entries.mapNotNull { e -> camera[e.lift]?.let { it to e.sets.sumOf { s -> s.reps } } }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+        val progress = save.questProgress.toMutableMap()
+        dailyQuests(today, save).first { it.id == QUEST_REPS }.exercise?.let { ex ->
+            reps[ex]?.let { progress[QUEST_REPS] = (progress[QUEST_REPS] ?: 0) + it }
+        }
+        val totals = save.totalReps.toMutableMap()
+        reps.forEach { (ex, n) -> totals[ex] = (totals[ex] ?: 0) + n }
+        val totalReps = reps.values.sum()
+
+        val worked = save.withWork(today, sets)
+        val updated = worked.copy(
+            xp = save.xp + xpGain,
+            gold = save.gold + goldGain,
+            statXp = newStatXp,
+            totalReps = totals,
+            questProgress = progress,
+            bests = bests,
+            workouts = if (entries.isEmpty()) save.workouts else (listOf(WorkoutLog(today, entries)) + save.workouts).take(Gym.MAX_WORKOUTS),
+            workoutsLogged = save.workoutsLogged + if (entries.isEmpty()) 0 else 1,
+            recordsSet = save.recordsSet + records.size,
+            dayLog = if (totalReps > 0) {
+                (save.dayLog + (today to (save.dayLog[today] ?: 0) + totalReps)).filterKeys { it > today - DAY_LOG_DAYS }
+            } else save.dayLog,
+            history = if (entries.isEmpty()) save.history else (listOf(
+                SessionRecord(today, "Logged workout", "ic_dumbbell", true, totalReps, xpGain)
+            ) + save.history).take(MAX_HISTORY),
+        )
+        return updated to LogSummary(
+            sets = sets,
+            xpGained = xpGain,
+            goldGained = goldGain,
+            records = records,
+            statLevelUps = statUps,
+            levelBefore = save.level(),
+            levelAfter = updated.level(),
+            streak = updated.streak,
+            streakExtended = updated.lastActiveDay == today && save.lastActiveDay != today,
+            goalMet = !save.goalMet(today) && updated.goalMet(today),
+        )
     }
 }

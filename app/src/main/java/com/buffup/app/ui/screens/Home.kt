@@ -1,10 +1,13 @@
 package com.buffup.app.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,22 +30,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.buffup.app.game.Daily
+import com.buffup.app.game.Daily.currentStreak
+import com.buffup.app.game.Daily.goalMet
+import com.buffup.app.game.Daily.goalProgress
+import com.buffup.app.game.Daily.lootReady
+import com.buffup.app.game.Daily.raidDone
+import com.buffup.app.game.Daily.raidDown
+import com.buffup.app.game.Daily.raidDrop
+import com.buffup.app.game.Daily.raidGold
+import com.buffup.app.game.Daily.raidHp
+import com.buffup.app.game.Daily.raidReady
+import com.buffup.app.game.Daily.setsOn
 import com.buffup.app.game.Difficulty
 import com.buffup.app.game.Difficulty.targetReps
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
+import com.buffup.app.game.Loot
 import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Progression.canClaim
-import com.buffup.app.game.Progression.chestGold
-import com.buffup.app.game.Progression.chestReady
-import com.buffup.app.game.Progression.currentStreak
 import com.buffup.app.game.Progression.dailyBossDone
 import com.buffup.app.game.Progression.gauntletUnlocked
 import com.buffup.app.game.Progression.level
@@ -57,23 +78,28 @@ import com.buffup.app.ui.components.DialogPanel
 import com.buffup.app.ui.components.DialogTitle
 import com.buffup.app.ui.components.GroundShadow
 import com.buffup.app.ui.components.HeroActor
+import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Inset
 import com.buffup.app.ui.components.Label
 import com.buffup.app.ui.components.MonsterActor
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Scene
+import com.buffup.app.ui.components.SectionTitle
 import com.buffup.app.ui.components.Sprite
 import com.buffup.app.ui.components.StatBar
+import com.buffup.app.ui.components.Sunburst
 import com.buffup.app.ui.components.Tag
 import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.theme.Palette
+import com.buffup.app.ui.theme.body
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
+import kotlin.math.ceil
 
 /**
- * The hub: the hero facing the next monster fills the screen, with the week so far and one card
- * about that fight underneath. Everything else sits behind the round buttons on the edges.
+ * The hub. The hero faces the next monster at the top; under it, today's goal comes first, since
+ * hitting it is what keeps the streak, opens the loot and hurts the weekly raid boss.
  */
 @Composable
 fun HomeScreen(
@@ -83,6 +109,7 @@ fun HomeScreen(
     onStage: (Stage) -> Unit,
     onTrain: (Exercise) -> Unit,
     onGauntlet: () -> Unit,
+    onLog: () -> Unit = {},
 ) {
     val stage = save.nextStage()
     val quests = Progression.dailyQuests(today, save)
@@ -90,13 +117,13 @@ fun HomeScreen(
     var showQuests by remember { mutableStateOf(false) }
     var showTraining by remember { mutableStateOf(false) }
     var showTrophies by remember { mutableStateOf(false) }
-    var showChest by remember { mutableStateOf(false) }
     var showLocked by remember { mutableStateOf(false) }
+    var loot by remember { mutableStateOf<Loot?>(null) }
 
-    Column(Modifier.fillMaxSize()) {
-        Scene(GameData.zone(stage.zone).art, Modifier.fillMaxWidth().weight(1f)) { ground ->
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Scene(GameData.zone(stage.zone).art, Modifier.fillMaxWidth().height(330.dp)) { ground ->
             Row(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(10.dp),
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -107,13 +134,12 @@ fun HomeScreen(
 
             // One row of shortcuts under the HUD keeps the scene itself clear on any screen size.
             Row(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 6.dp, end = 6.dp, top = 56.dp),
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 8.dp, end = 8.dp, top = 60.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 val slot = Modifier.weight(1f)
                 Bubble("ic_check", "Quests", slot, alert = quests.any { save.canClaim(it) }) { showQuests = true }
                 Bubble("ic_skull", "Daily", slot, alert = !save.dailyBossDone(today)) { onStage(daily) }
-                Bubble("ic_chest", "Chest", slot, alert = save.chestReady(today)) { showChest = true }
                 Bubble("ic_target", "Train", slot) { showTraining = true }
                 Bubble("ic_tower", "Gauntlet", slot, locked = !save.gauntletUnlocked()) {
                     if (save.gauntletUnlocked()) onGauntlet() else showLocked = true
@@ -123,16 +149,16 @@ fun HomeScreen(
 
             Box(Modifier.align(BiasAlignment(-0.5f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
                 GroundShadow(Modifier.size(width = 76.dp, height = 14.dp).offset(y = 5.dp))
-                HeroActor(save.look, Modifier.size(120.dp))
+                HeroActor(save.look, Modifier.size(126.dp))
             }
-            val big = if (stage.isBoss) 140.dp else 120.dp
+            val big = if (stage.isBoss) 132.dp else 112.dp
             Column(
                 Modifier.align(BiasAlignment(0.55f, 1f)).padding(bottom = ground)
                     .clickable(role = Role.Button, onClickLabel = "Fight ${stage.mob.name}") { onStage(stage) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 TypeBadge(stage.mob.type)
-                Spacer(Modifier.height(big * 0.42f))
+                Spacer(Modifier.height(big * 0.3f))
                 Box(contentAlignment = Alignment.BottomCenter) {
                     GroundShadow(Modifier.size(width = big * 0.62f, height = 14.dp).offset(y = 5.dp))
                     MonsterActor(stage.mob.art, Modifier.size(big), flying = stage.mob.type == MonsterType.FLYING)
@@ -141,11 +167,19 @@ fun HomeScreen(
         }
 
         Column(
-            Modifier.fillMaxWidth().background(Palette.Bg).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().background(Palette.Bg).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (!save.calibrated) CalibrateCard(actions.fitnessTest) else WeekStrip(save, today)
+            if (save.freezeNotice > 0) FreezeNotice(save, actions.dismissFreezeNotice)
+            TodayCard(save, today, onFight = { onStage(stage) }, onLog = onLog, onLoot = { loot = actions.claimLoot() })
+            if (!save.calibrated) CalibrateCard(actions.fitnessTest)
+            SectionTitle("Next fight")
             StageCard(save, stage, onStage)
+            SectionTitle("Weekly raid")
+            RaidCard(save, today, actions.claimRaid)
+            SectionTitle("This week")
+            WeekStrip(save, today)
+            Spacer(Modifier.height(4.dp))
         }
     }
 
@@ -180,7 +214,7 @@ fun HomeScreen(
         }
     }
     if (showTrophies) TrophiesDialog(save, actions.claimTrophy) { showTrophies = false }
-    if (showChest) ChestDialog(save, today, actions.claimChest) { showChest = false }
+    loot?.let { LootDialog(it) { loot = null } }
     if (showLocked) {
         Dialog(onDismissRequest = { showLocked = false }) {
             DialogPanel {
@@ -191,6 +225,127 @@ fun HomeScreen(
                     Modifier.fillMaxWidth().padding(top = 8.dp), align = TextAlign.Center, color = Palette.Text,
                 )
             }
+        }
+    }
+}
+
+/** Sets as people say them: "3", or "2.5" when a plank or a run counted for part of one. */
+fun setsText(sets: Float): String = if (sets % 1f == 0f) "${sets.toInt()}" else "%.1f".format(sets)
+
+/** Today's goal as a ring, with what it takes to keep the streak and the one thing to do next. */
+@Composable
+fun TodayCard(save: GameSave, today: Long, onFight: () -> Unit, onLog: () -> Unit, onLoot: () -> Unit) {
+    val done = save.setsOn(today)
+    val goal = save.goalSets
+    val left = ceil(goal - done).toInt().coerceAtLeast(0)
+    val streak = save.currentStreak(today)
+    val (headline, sub) = when {
+        save.lootReady(today) -> "GOAL HIT" to "Your loot is ready to open."
+        save.goalMet(today) -> "DONE FOR TODAY" to
+            if (streak > 1) "$streak days in a row. Extra sets still hit the raid boss." else "Streak started. Come back tomorrow to grow it."
+        streak > 0 -> "$left ${if (left == 1) "SET" else "SETS"} TO KEEP IT" to "Your $streak-day streak ends at midnight. A fight or a logged workout both count."
+        else -> "$left ${if (left == 1) "SET" else "SETS"} TO GO" to "Hit today's goal to start a streak and open the daily loot."
+    }
+    Panel(Modifier.fillMaxWidth(), border = if (save.lootReady(today)) Palette.Gold else Palette.Ink) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GoalRing(save.goalProgress(today), Modifier.size(88.dp)) {
+                Label("${setsText(done)}/$goal", pixel(22.sp), maxLines = 1)
+                Label("SETS", body(10.sp, Palette.TextDim, bold = true), maxLines = 1)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Label("TODAY", body(11.sp, Palette.TextDim, bold = true).copy(letterSpacing = 1.2.sp), maxLines = 1)
+                Label(headline, pixel(22.sp, if (save.goalMet(today)) Palette.Lime else Palette.Title), maxLines = 1)
+                BodyText(sub, size = 13)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (save.lootReady(today)) {
+            PixelButton("OPEN TODAY'S LOOT", onLoot, Modifier.fillMaxWidth(), color = Palette.Gold, icon = "ic_chest", height = 50.dp, fontSize = 18)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PixelButton("FIGHT", onFight, Modifier.weight(1f), icon = "ic_play", height = 48.dp, fontSize = 17)
+                PixelButton("LOG WORKOUT", onLog, Modifier.weight(1.3f), color = Palette.PanelHi, icon = "ic_dumbbell", height = 48.dp, fontSize = 17)
+            }
+        }
+    }
+}
+
+/** A progress ring with its value in the middle. */
+@Composable
+fun GoalRing(progress: Float, modifier: Modifier = Modifier, color: Color = Palette.Lime, content: @Composable ColumnScope.() -> Unit) {
+    val shown by animateFloatAsState(progress.coerceIn(0f, 1f), tween(600), label = "ring")
+    Box(
+        modifier.drawBehind {
+            val stroke = 9.dp.toPx()
+            val inset = stroke / 2
+            val arc = Size(size.width - stroke, size.height - stroke)
+            drawArc(Palette.Line, -90f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+            if (shown > 0f) drawArc(color, -90f, 360f * shown, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+        },
+        Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, content = content)
+    }
+}
+
+/** Shown once after a freeze covered a missed day, so the streak surviving is no mystery. */
+@Composable
+private fun FreezeNotice(save: GameSave, onDismiss: () -> Unit) {
+    val days = save.freezeNotice
+    Panel(Modifier.fillMaxWidth(), border = Palette.Cyan, padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Sprite("ic_freeze", Modifier.size(36.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Label("STREAK SAVED", pixel(17.sp, Palette.Cyan), maxLines = 1)
+                BodyText(
+                    "A freeze covered ${if (days == 1) "the day" else "$days days"} you missed. " +
+                        "${save.freezes} left. You earn one every ${Daily.FREEZE_EVERY} days in a row.",
+                    size = 12,
+                )
+            }
+            IconButton("ic_close", "Dismiss", onDismiss, Modifier.size(36.dp))
+        }
+    }
+}
+
+/** This week's raid boss: every set anyone logs or fights this week chips at its health. */
+@Composable
+fun RaidCard(save: GameSave, today: Long, onClaim: () -> Unit) {
+    val boss = Daily.raidBoss(today)
+    val hp = save.raidHp()
+    val left = (hp - save.raidDone(today)).coerceAtLeast(0f)
+    val daysLeft = 7 - Math.floorMod(today + 3, 7L).toInt()
+    Panel(Modifier.fillMaxWidth(), border = if (save.raidReady(today)) Palette.Gold else Palette.Ink, padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(70.dp).pixelBox(Palette.Inset, bevel = false), Alignment.Center) {
+                MonsterActor(boss.art, Modifier.size(58.dp), dead = save.raidDown(today))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label(boss.name, pixel(19.sp), Modifier.weight(1f), maxLines = 1)
+                    Label(if (save.raidDown(today)) "DEFEATED" else "${daysLeft}D LEFT", body(11.sp, Palette.TextDim, bold = true), maxLines = 1)
+                }
+                Spacer(Modifier.height(6.dp))
+                StatBar(left / hp, Palette.Red, Modifier.fillMaxWidth(), height = 18.dp) {
+                    Label("${setsText(left)} / ${setsText(hp)} HP", body(11.sp, Palette.Text, bold = true), maxLines = 1)
+                }
+                Spacer(Modifier.height(6.dp))
+                BodyText(
+                    when {
+                        save.raidReady(today) -> "Down! Claim ${save.raidGold()} gold${save.raidDrop()?.let { " and ${it.name}" } ?: ""}."
+                        save.raidDown(today) -> "Beaten. A new boss arrives Monday."
+                        else -> "Each set you do this week deals 1 damage. Hit your goal ${Daily.RAID_GOAL_DAYS} days to bring it down."
+                    },
+                    size = 12,
+                )
+            }
+        }
+        if (save.raidReady(today)) {
+            Spacer(Modifier.height(10.dp))
+            PixelButton("CLAIM +${save.raidGold()}", onClaim, Modifier.fillMaxWidth(), color = Palette.Gold, icon = "ic_coin", height = 46.dp, fontSize = 17)
         }
     }
 }
@@ -283,32 +438,42 @@ private val DAY_LETTERS = listOf("M", "T", "W", "T", "F", "S", "S")
 /** Monday of the week [day] falls in. Day 0 of the epoch was a Thursday. */
 fun weekStart(day: Long): Long = day - Math.floorMod(day + 3, 7L)
 
-/** The current week at a glance: which days had a workout, and how many reps so far. */
+/** The current week at a glance: which days hit the goal, and how many sets so far. */
 @Composable
 fun WeekStrip(save: GameSave, today: Long, modifier: Modifier = Modifier) {
     val monday = weekStart(today)
-    val reps = (0 until 7).sumOf { save.dayLog[monday + it] ?: 0 }
-    Row(modifier.fillMaxWidth().pixelBox(Palette.PanelLo, px = 2.dp).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val sets = (0 until 7).sumOf { save.setsOn(monday + it).toDouble() }.toFloat()
+    Row(
+        modifier.fillMaxWidth().pixelBox(Palette.Panel).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             DAY_LETTERS.forEachIndexed { i, letter ->
                 val day = monday + i
-                val done = (save.dayLog[day] ?: 0) > 0
-                Box(
-                    Modifier.size(24.dp).pixelBox(
-                        fill = when { done -> Palette.Lime; day > today -> Palette.Inset; else -> Palette.Panel },
-                        border = if (day == today) Palette.Gold else Palette.Ink, px = 2.dp, bevel = false,
-                    ),
-                    Alignment.Center,
-                ) {
-                    if (done) Sprite("ic_check", Modifier.size(12.dp), tint = Palette.Ink)
-                    else Label(letter, pixel(10.sp, if (day > today) Palette.PanelHi else Palette.TextDim), maxLines = 1)
+                val met = save.goalMet(day)
+                val some = !met && save.setsOn(day) > 0f
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(28.dp).drawBehind {
+                            when {
+                                met -> drawCircle(Palette.Lime)
+                                some -> drawCircle(Palette.Lime.copy(alpha = 0.25f))
+                                else -> drawCircle(if (day > today) Palette.Inset else Palette.PanelHi)
+                            }
+                            if (day == today) drawCircle(Palette.Text, style = Stroke(2.dp.toPx()), radius = size.minDimension / 2 - 1.dp.toPx())
+                        },
+                        Alignment.Center,
+                    ) {
+                        if (met) Sprite("ic_check", Modifier.size(16.dp), tint = Palette.Ink)
+                    }
+                    Label(letter, body(10.sp, if (day == today) Palette.Text else Palette.TextDim, bold = true), Modifier.padding(top = 3.dp), maxLines = 1)
                 }
             }
         }
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
-            Label("THIS WEEK", pixel(10.sp, Palette.TextDim), maxLines = 1)
-            Label("$reps REPS", pixel(15.sp), maxLines = 1, outline = Palette.Ink)
+            Label("${setsText(sets)}", pixel(22.sp), maxLines = 1)
+            Label("SETS", body(10.sp, Palette.TextDim, bold = true), maxLines = 1)
         }
     }
 }
@@ -425,35 +590,35 @@ fun TrophiesDialog(save: GameSave, onClaim: (Trophy) -> Unit, onDismiss: () -> U
     }
 }
 
-/** The daily chest: free gold once a day, more of it the longer the streak. */
+/** What today's loot box held, revealed with a little ceremony. */
 @Composable
-private fun ChestDialog(save: GameSave, today: Long, onClaim: () -> Unit, onDismiss: () -> Unit) {
-    val ready = save.chestReady(today)
-    val streak = save.currentStreak(today)
+fun LootDialog(loot: Loot, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        DialogPanel(border = if (ready) Palette.Gold else Palette.Ink) {
-            DialogTitle("DAILY CHEST") { onDismiss() }
-            Sprite("ic_chest", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).size(84.dp))
-            if (ready) {
-                Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    Sprite("ic_coin", Modifier.size(26.dp))
-                    Label(" +${save.chestGold(today)}", pixel(30.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
-                }
-            } else {
-                Label("OPENED", pixel(24.sp, Palette.TextDim), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1, outline = Palette.Ink)
+        DialogPanel(border = Palette.Gold) {
+            DialogTitle(if (loot.jackpot) "JACKPOT!" else "DAILY LOOT") { onDismiss() }
+            Box(Modifier.fillMaxWidth().height(150.dp), Alignment.Center) {
+                Sunburst(Palette.Gold, Modifier.matchParentSize())
+                Sprite("ic_chest", Modifier.size(96.dp))
             }
-            BodyText(
-                if (streak > 0) "Your $streak-day streak adds ${10 * streak.coerceAtMost(10)} gold. Train every day to grow it."
-                else "Train today to start a streak. Each day in a row adds 10 gold to the chest.",
-                Modifier.fillMaxWidth().padding(top = 6.dp), align = TextAlign.Center, color = Palette.Text, size = 13,
-            )
-            Spacer(Modifier.height(12.dp))
-            if (ready) {
-                PixelButton("OPEN", { onClaim(); onDismiss() }, Modifier.fillMaxWidth(), color = Palette.Gold, height = 54.dp, fontSize = 22)
-            } else {
-                BodyText("A new chest arrives at midnight.", Modifier.fillMaxWidth(), align = TextAlign.Center, size = 12)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LootRow("ic_coin", "+${loot.gold} gold", Palette.Gold)
+                LootRow("ic_star", "+${loot.xp} XP", Palette.Cyan)
+                if (loot.freeze) LootRow("ic_freeze", "+1 streak freeze", Palette.Cyan)
+                loot.item?.let { LootRow("ic_gem", "New gear: ${it.name}", Palette.Purple) }
             }
+            Spacer(Modifier.height(14.dp))
+            PixelButton("NICE", onDismiss, Modifier.fillMaxWidth(), color = Palette.Gold, height = 50.dp, fontSize = 20)
+            BodyText("Hit tomorrow's goal for another.", Modifier.fillMaxWidth().padding(top = 8.dp), align = TextAlign.Center, size = 12)
         }
+    }
+}
+
+@Composable
+private fun LootRow(icon: String, text: String, color: Color) {
+    Row(Modifier.fillMaxWidth().pixelBox(Palette.Inset, bevel = false).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Sprite(icon, Modifier.size(26.dp))
+        Spacer(Modifier.width(10.dp))
+        Label(text, pixel(18.sp, color), maxLines = 1)
     }
 }
 

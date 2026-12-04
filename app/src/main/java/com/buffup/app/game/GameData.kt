@@ -70,6 +70,9 @@ object GameData {
     private val lunar = Mob("Midnight Lurker", "mob_lunar", FLYING, "Stay up late. Sleep in.", setOf(REGEN))
     private val titan = Mob("Titan of Tomorrow", "mob_titan", FLYING, "TOMORROW NEVER COMES.", bossTraits + REGEN)
 
+    /** Weekly raid bosses, one a week in turn. */
+    val raidBosses: List<Mob> = listOf(troll, minotaur, sloth, dragon, golem, titan)
+
     /**
      * The story, zone by zone. Each stage lists its monsters in the order they appear; the last
      * one is the stage's namesake. Moves done standing and on the floor are kept together so the
@@ -411,5 +414,10 @@ object GameData {
         Trophy("stars_60", "Star Collector", "Earn 60 stars", "ic_star", 60, 300) { it.stageStars.values.sum() },
         Trophy("gauntlet_10", "Gauntlet Runner", "Reach wave 10 in the Gauntlet", "ic_tower", 10, 150) { it.bestGauntlet },
         Trophy("gauntlet_25", "Last One Standing", "Reach wave 25 in the Gauntlet", "ic_tower", 25, 600) { it.bestGauntlet },
+        Trophy("log_1", "Gym Rat", "Log a workout", "ic_dumbbell", 1, 50) { it.workoutsLogged },
+        Trophy("log_25", "Regular", "Log 25 workouts", "ic_dumbbell", 25, 400) { it.workoutsLogged },
+        Trophy("pr_10", "Record Breaker", "Set 10 personal records", "ic_up", 10, 300) { it.recordsSet },
+        Trophy("raid_1", "Raid Leader", "Defeat a weekly raid boss", "ic_skull", 1, 150) { it.raidsWon },
+        Trophy("raid_8", "Warlord", "Defeat 8 weekly raid bosses", "ic_skull", 8, 1000) { it.raidsWon },
     )
 }
