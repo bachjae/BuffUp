@@ -42,8 +42,10 @@ import com.buffup.app.game.Difficulty
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.HeroLook
+import com.buffup.app.game.Slot
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.HeroActor
+import com.buffup.app.ui.components.HeroStill
 import com.buffup.app.ui.components.Label
 import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.components.Panel
@@ -66,9 +68,8 @@ fun OnboardingScreen(startStep: Int = 0, onDone: (String, HeroLook, Difficulty.P
     // -1 is the fitness test; anything else indexes Difficulty.Preset.
     var level by rememberSaveable { mutableIntStateOf(-1) }
     var name by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableIntStateOf(0) }
-    // Each build starts with a different haircut; everything can be changed later.
-    val look = HeroLook(body = body, hair = body)
+    var hero by rememberSaveable { mutableIntStateOf(0) }
+    val look = HeroLook(outfit = hero, weapon = 1)
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -138,21 +139,30 @@ fun OnboardingScreen(startStep: Int = 0, onDone: (String, HeroLook, Difficulty.P
                 else -> {
                     Label("Create your hero", pixel(30.sp, Palette.Title), maxLines = 1, outline = Palette.Ink)
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        repeat(HeroLook.BODIES) { i ->
-                            Column(
-                                Modifier.clickable(role = Role.RadioButton) { body = i },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    Modifier.size(124.dp).pixelBox(Palette.Inset, border = if (body == i) Palette.Lime else Palette.Ink).padding(8.dp),
-                                ) { HeroActor(HeroLook(body = i, hair = i), Modifier.fillMaxSize(), mood = if (body == i) Mood.CHEER else Mood.IDLE) }
-                                Label(GameData.bodyNames[i].uppercase(), pixel(14.sp, if (body == i) Palette.Lime else Palette.Text), Modifier.padding(top = 4.dp), outline = Palette.Ink)
+                    GameData.heroClasses.indices.chunked(2).forEach { row ->
+                        Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { i ->
+                                val picked = hero == i
+                                Column(
+                                    Modifier.clickable(role = Role.RadioButton) { hero = i },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        Modifier.size(132.dp).pixelBox(Palette.Inset, border = if (picked) Palette.Lime else Palette.Ink).padding(6.dp),
+                                    ) {
+                                        if (picked) HeroActor(HeroLook(outfit = i, weapon = 1), Modifier.fillMaxSize(), mood = Mood.CHEER)
+                                        else HeroStill(HeroLook(outfit = i, weapon = 1), Modifier.fillMaxSize())
+                                    }
+                                    Label(
+                                        GameData.cosmetics(Slot.OUTFIT)[i].name.uppercase(), pixel(14.sp, if (picked) Palette.Lime else Palette.Text),
+                                        Modifier.padding(top = 4.dp), outline = Palette.Ink,
+                                    )
+                                }
                             }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    BodyText("Hair, outfits, headgear and weapons can be changed any time.", align = TextAlign.Center, size = 13)
+                    BodyText("Switch heroes and weapons any time in the Armory.", align = TextAlign.Center, size = 13)
                     Spacer(Modifier.height(14.dp))
                     BasicTextField(
                         value = name,

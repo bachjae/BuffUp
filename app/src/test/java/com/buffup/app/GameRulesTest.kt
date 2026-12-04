@@ -20,16 +20,25 @@ import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Mob
 import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
+import com.buffup.app.game.Slot
+import com.buffup.app.game.Daily.claimLoot
+import com.buffup.app.game.LogEntry
+import com.buffup.app.game.LiftSet
+import com.buffup.app.game.Lift
+import com.buffup.app.game.Gym.trend
+import com.buffup.app.game.Gym.lastSets
+import com.buffup.app.game.Gym
+import com.buffup.app.game.Daily.withWork
+import com.buffup.app.game.Daily.goalMet
+import com.buffup.app.game.Daily.frozenThrough
+import com.buffup.app.game.Daily.currentStreak
+import com.buffup.app.game.Daily.lootReady
 import com.buffup.app.game.Progression.buy
 import com.buffup.app.game.Progression.buyCosmetic
 import com.buffup.app.game.Progression.calibrated
 import com.buffup.app.game.Progression.canClaim
-import com.buffup.app.game.Progression.chestGold
-import com.buffup.app.game.Progression.chestReady
-import com.buffup.app.game.Progression.claimChest
 import com.buffup.app.game.Progression.claimQuest
 import com.buffup.app.game.Progression.claimTrophy
-import com.buffup.app.game.Progression.currentStreak
 import com.buffup.app.game.Progression.dailyBossDone
 import com.buffup.app.game.Progression.gauntletUnlocked
 import com.buffup.app.game.Progression.isUnlocked
@@ -524,33 +533,32 @@ class GameRulesTest {
         assertEquals(500f, Progression.applyResult(ahead, session, 100).first.statXp[Exercise.PUSHUP]!!, 0f)
     }
 
+    /** A day counts toward the streak once its goal is met: here each fight is a full day's work. */
     @Test fun streaks() {
-        var (s, r) = Progression.applyResult(GameSave(), win(1), 100)
+        var (s, r) = Progression.applyResult(GameSave(), win(1, reps = 60), 100)
         assertEquals(1, s.streak); assertTrue(r.streakExtended)
-        Progression.applyResult(s, win(1), 100).let { s = it.first; assertFalse(it.second.streakExtended) }
+        Progression.applyResult(s, win(1, reps = 60), 100).let { s = it.first; assertFalse(it.second.streakExtended) }
         assertEquals(1, s.streak)
-        s = Progression.applyResult(s, win(1), 101).first
+        s = Progression.applyResult(s, win(1, reps = 60), 101).first
         assertEquals(2, s.streak)
         assertEquals(2, s.currentStreak(102))
         assertEquals(0, s.currentStreak(103))
-        s = Progression.applyResult(s, win(1), 104).first
+        s = Progression.applyResult(s, win(1, reps = 60), 104).first
         assertEquals(1, s.streak)
         assertEquals(2, s.bestStreak)
-        assertEquals(mapOf(100L to 24, 101L to 12, 104L to 12), s.dayLog)
+        assertEquals(mapOf(100L to 120, 101L to 60, 104L to 60), s.dayLog)
     }
 
-    @Test fun dailyChestGrowsWithTheStreak() {
+    @Test fun dailyLootOpensOnceAfterTheGoal() {
         val fresh = GameSave()
-        assertTrue(fresh.chestReady(100))
-        assertEquals(25, fresh.chestGold(100))
-        val opened = fresh.claimChest(100).claimChest(100)
-        assertEquals(25, opened.gold)
-        assertFalse(opened.chestReady(100))
-        assertTrue(opened.chestReady(101))
-        val keen = GameSave(streak = 4, lastActiveDay = 100)
-        assertEquals(65, keen.chestGold(101))
-        assertEquals(25, keen.chestGold(105)) // streak lost
-        assertEquals(125, GameSave(streak = 40, lastActiveDay = 100).chestGold(100))
+        assertFalse(fresh.lootReady(100))
+        val (done, _) = Progression.applyResult(fresh, win(1, reps = 60), 100)
+        assertTrue(done.lootReady(100))
+        val opened = done.claimLoot(100)
+        assertTrue(opened.gold > done.gold)
+        assertFalse(opened.lootReady(100))
+        assertEquals(opened, opened.claimLoot(100))
+        assertFalse(opened.lootReady(101))
     }
 
     @Test fun questsTrackAndClaimOnce() {
@@ -640,19 +648,21 @@ class GameRulesTest {
 
     @Test fun cosmeticsUnlockByGoldLevelAndBoss() {
         fun item(id: String) = GameData.cosmetics.first { it.id == id }
-        val fresh = GameSave(gold = 100)
-        assertTrue(fresh.owns(item("o_tank")))
-        assertFalse(fresh.owns(item("a_bandana")))
-        val capped = fresh.buyCosmetic(item("a_bandana"))
-        assertEquals(40, capped.gold)
-        assertEquals(item("a_bandana").index, capped.look.accessory) // bought items are put on
-        assertEquals(capped, capped.buyCosmetic(item("o_leather"))) // too expensive
-        assertEquals(fresh, fresh.wear(item("o_armor"))) // locked items cannot be worn
+        val fresh = GameSave(gold = 300)
+        // Every hero class is free; weapons are earned.
+        GameData.cosmetics(Slot.OUTFIT).forEach { assertTrue(fresh.owns(it)) }
+        assertTrue(fresh.owns(item("w_dagger")))
+        assertFalse(fresh.owns(item("w_axe")))
+        val bought = fresh.buyCosmetic(item("w_axe"))
+        assertEquals(50, bought.gold)
+        assertEquals(item("w_axe").index, bought.look.weapon) // bought items are put on
+        assertEquals(bought, bought.buyCosmetic(item("w_axe"))) // owned already
+        assertEquals(fresh, fresh.wear(item("w_saber"))) // locked items cannot be worn
 
-        val (afterBoss, summary) = Progression.applyResult(fresh.copy(stageStars = (1..6).associateWith { 1 }), win(7), 100)
-        assertTrue(item("o_armor") in summary.newItems)
-        assertTrue(item("a_helm") in summary.newItems)
-        assertTrue(afterBoss.wear(item("o_armor")).wearing(item("o_armor")))
+        val boss = GameData.STAGES_PER_ZONE
+        val (afterBoss, summary) = Progression.applyResult(fresh.copy(stageStars = (1 until boss).associateWith { 1 }), win(boss), 100)
+        assertTrue(item("w_saber") in summary.newItems)
+        assertTrue(afterBoss.wear(item("w_saber")).wearing(item("w_saber")))
         assertEquals(GameData.cosmetics.size, GameData.cosmetics.map { it.id }.toSet().size)
     }
 
@@ -669,9 +679,74 @@ class GameRulesTest {
         assertEquals(old.statXp, now.statXp)
         // Boss drops won on the old map are still in the wardrobe.
         assertTrue(now.owns(GameData.cosmetics.first { it.id == "o_armor" }))
-        assertTrue(now.owns(GameData.cosmetics.first { it.id == "a_crown" }))
+        assertTrue(now.owns(GameData.cosmetics.first { it.id == "w_staff" }))
         assertFalse(now.calibrated)
         assertEquals(now, now.migrated())
         assertEquals(Progression.SAVE_VERSION, GameSave().migrated().version)
+    }
+
+    @Test fun loggedWorkoutsCountTowardTheDayAndSetRecords() {
+        val first = Progression.applyLog(
+            GameSave(), listOf(LogEntry(Lift.BENCH, listOf(LiftSet(8, 135f), LiftSet(8, 135f), LiftSet(0, 135f)))), 100,
+        )
+        assertEquals(2f, first.second.sets, 0f) // a set with no reps is not a working set
+        assertTrue(first.second.records.isEmpty()) // the first log sets the bar quietly
+        assertEquals(135f, first.first.bests[Lift.BENCH]!!.weight, 0f)
+        assertEquals(1, first.first.workouts.size)
+        assertTrue(first.first.statXp[Exercise.PUSHUP]!! > 0f)
+
+        val second = Progression.applyLog(
+            first.first,
+            listOf(
+                LogEntry(Lift.BENCH, listOf(LiftSet(5, 155f), LiftSet(5, 155f))),
+                LogEntry(Lift.PLANK, listOf(LiftSet(seconds = 90))),
+                LogEntry(Lift.RUN, listOf(LiftSet(seconds = 30 * 60, distance = 3f))),
+            ),
+            100,
+        )
+        assertEquals(2f + 2f + 6f, second.second.sets, 0.001f)
+        assertEquals(listOf(Lift.BENCH to "Est. 1RM: 181 lb"), second.second.records)
+        assertTrue(second.first.goalMet(100))
+        assertTrue(second.second.goalMet)
+        assertEquals(1, second.first.streak)
+        assertEquals(second.first.lootReady(100), true)
+        // A hold counts for at most two sets and a run for at most eight, however long.
+        assertEquals(2f, Gym.effort(LogEntry(Lift.PLANK, listOf(LiftSet(seconds = 600)))), 0f)
+        assertEquals(8f, Gym.effort(LogEntry(Lift.RUN, listOf(LiftSet(seconds = 5 * 3600)))), 0f)
+        // Prefill comes from the last time.
+        assertEquals(listOf(LiftSet(5, 155f), LiftSet(5, 155f)), second.first.lastSets(Lift.BENCH))
+        assertEquals(listOf(100L to Gym.epley(155f, 5)), second.first.trend(Lift.BENCH).takeLast(1))
+    }
+
+    @Test fun anEmptyLogChangesNothing() {
+        val save = GameSave(gold = 10)
+        val (after, summary) = Progression.applyLog(save, listOf(LogEntry(Lift.SQUAT, listOf(LiftSet(0, 225f)))), 100)
+        assertEquals(0f, summary.sets, 0f)
+        assertEquals(save.gold, after.gold)
+        assertTrue(after.workouts.isEmpty())
+    }
+
+    @Test fun freezesCoverMissedDays() {
+        var s = GameSave(streak = 6, lastActiveDay = 99, freezes = 0)
+        s = s.withWork(100, 10f)
+        assertEquals(7, s.streak)
+        assertEquals(1, s.freezes) // one earned every seven days
+        val skipped = s.frozenThrough(102)
+        assertEquals(0, skipped.freezes)
+        assertEquals(1, skipped.freezeNotice)
+        assertEquals(7, skipped.currentStreak(102))
+        assertEquals(0, s.frozenThrough(104).currentStreak(104)) // two days missed, one freeze
+    }
+
+    @Test fun aMiscountedRepCanBeTakenBackOnce() {
+        val fight = BattleState(BattleConfig.from(GameSave(), GameData.stage(1))).tick(5000, true)
+        val ex = fight.type.weak
+        val hit = fight.rep(ex, false)
+        val undone = hit.undoRep(ex)
+        assertEquals(0, undone.totalReps)
+        assertEquals(fight.monsterHp, undone.monsterHp)
+        assertEquals(undone, undone.undoRep(ex)) // only the latest rep, once
+        assertEquals(fight, fight.undoRep(ex)) // nothing to take back
+        assertEquals(1, undone.rep(ex, false).totalReps)
     }
 }

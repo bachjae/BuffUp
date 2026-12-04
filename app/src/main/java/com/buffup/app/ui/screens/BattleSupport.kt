@@ -109,6 +109,12 @@ class BattleController(config: BattleConfig, start: Exercise, private val autoMo
     fun end() { state = state.ended() }
     fun skipRest() { state = state.skipRest() }
 
+    /** A rep the camera missed, counted by hand. */
+    fun addRep() = advance(state.rep(exercise, false))
+
+    /** A rep the camera counted that wasn't one. */
+    fun removeRep() { state = state.undoRep(exercise) }
+
     private companion object {
         /** Brief dropouts are normal mid-rep; only longer gaps count as leaving the frame. */
         const val TRACKING_GRACE_MS = 800L

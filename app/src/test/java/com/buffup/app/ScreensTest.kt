@@ -28,6 +28,9 @@ import com.buffup.app.game.FitnessTest
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.HeroLook
+import com.buffup.app.game.Lift
+import com.buffup.app.game.LiftSet
+import com.buffup.app.game.LogEntry
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Progression.calibrated
 import com.buffup.app.pose.Joint
@@ -41,6 +44,8 @@ import com.buffup.app.ui.screens.BattleHud
 import com.buffup.app.ui.screens.FitnessTestHud
 import com.buffup.app.ui.screens.GameActions
 import com.buffup.app.ui.screens.GauntletDialog
+import com.buffup.app.ui.screens.LogSummaryDialog
+import com.buffup.app.ui.screens.LogWorkoutScreen
 import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
 import com.buffup.app.ui.screens.ResultScreen
@@ -75,7 +80,7 @@ abstract class ScreensBase(private val dir: String) {
             totalReps = mapOf(Exercise.PUSHUP to 148, Exercise.SQUAT to 290, Exercise.SITUP to 112, Exercise.JACK to 430),
             stageStars = (1..12).associateWith { if (it % 3 == 0) 2 else 3 } + (13 to 1),
             relics = setOf(GameData.RELIC_BOOTS, GameData.RELIC_CHARM),
-            look = HeroLook(body = 1, skin = 1, hair = 1, hairColor = 3, outfit = 4, accessory = 1, weapon = 4),
+            look = HeroLook(outfit = 0, weapon = 2),
             streak = 3, bestStreak = 5, lastActiveDay = today - 1, battlesWon = 16, bestCombo = 19,
             dayLog = mapOf(today - 3 to 60, today - 2 to 84, today - 1 to 132), monstersDefeated = 51,
             totalPerfects = 120, activeMs = 5_400_000, bestGauntlet = 8, rating = 1.12f,
@@ -110,7 +115,7 @@ abstract class ScreensBase(private val dir: String) {
     @Test fun home() = tabs(0)
     @Test fun homeBeforeTheTest() = tabs(0, "home_new", GameSave(heroName = "Sam", onboarded = true))
     @Test fun homeQuests() = tabs(0, "home_quests") { tap("QUESTS") }
-    @Test fun homeChest() = tabs(0, "home_chest") { tap("CHEST") }
+    @Test fun homeLoot() = tabs(0, "home_loot") { tap("OPEN TODAY'S LOOT") }
     @Test fun homeTraining() = tabs(0, "home_training") { tap("TRAIN") }
     @Test fun adventure() = tabs(1)
     @Test fun hero() = tabs(2)
@@ -122,6 +127,34 @@ abstract class ScreensBase(private val dir: String) {
     @Test fun dailyDialog() = shot("daily_dialog") { StageDialog(save.first, GameData.dailyBoss(today, 15), {}) {} }
     @Test fun gauntletDialog() = shot("gauntlet_dialog") { GauntletDialog(save.first, {}) {} }
     @Test fun trophies() = shot("trophies") { TrophiesDialog(save.first, {}) {} }
+
+    private val lifted = Progression.applyLog(
+        Progression.applyLog(
+            save.first,
+            listOf(
+                LogEntry(Lift.BENCH, listOf(LiftSet(8, 135f), LiftSet(8, 135f), LiftSet(6, 145f))),
+                LogEntry(Lift.RUN, listOf(LiftSet(seconds = 1500, distance = 2.5f))),
+            ),
+            today - 7,
+        ).first,
+        listOf(
+            LogEntry(Lift.BENCH, listOf(LiftSet(8, 145f), LiftSet(7, 145f), LiftSet(5, 155f))),
+            LogEntry(Lift.PLANK, listOf(LiftSet(seconds = 75), LiftSet(seconds = 60))),
+        ),
+        today,
+    )
+
+    @Test fun logWorkoutEmpty() = shot("log_empty") { LogWorkoutScreen(GameSave(onboarded = true), {}, { null }) }
+    @Test fun logWorkoutFilled() {
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().background(Palette.Bg)) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
+        compose.waitForIdle()
+        tap("Bench press")
+        tap("Plank")
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screens/${dir}log_filled.png")
+    }
+    @Test fun logSummary() = shot("log_summary") { LogSummaryDialog(lifted.second) {} }
+    @Test fun heroProgress() = tabs(2, "hero_progress", lifted.first)
 
     @Test fun wardrobe() = shot("wardrobe") { WardrobeScreen(save.first.copy(look = save.first.look.copy(outfit = 3)), {}, {}, {}, {}) }
 

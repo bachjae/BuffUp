@@ -46,9 +46,9 @@ import com.buffup.app.game.Slot
 import com.buffup.app.game.Unlock
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Counter
-import com.buffup.app.ui.components.GroundShadow
 import com.buffup.app.ui.components.HeroActor
-import com.buffup.app.ui.components.HeroSprite
+import com.buffup.app.ui.components.HeroStill
+import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.components.IconButton
 import com.buffup.app.ui.components.Label
 import com.buffup.app.ui.components.Panel
@@ -59,9 +59,7 @@ import com.buffup.app.ui.components.pixelBox
 import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.pixel
 
-private val TABS = listOf("Body", "Hair", "Outfit", "Headgear", "Weapon")
-private val SKIN_COLORS = listOf(0xFFF9D5BA, 0xFFD38B59, 0xFFAE6B3F, 0xFF9C663E).map(::Color)
-private val HAIR_COLORS = listOf(0xFF5A3418, 0xFF26222E, 0xFFF2CB52, 0xFFC0392B, 0xFFEDEDED, 0xFFFF6FB5).map(::Color)
+private val TABS = listOf("Hero" to Slot.OUTFIT, "Weapon" to Slot.WEAPON)
 
 private fun HeroLook.with(item: Cosmetic) = when (item.slot) {
     Slot.OUTFIT -> copy(outfit = item.index)
@@ -89,16 +87,15 @@ fun WardrobeScreen(
             Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton("ic_back", "Back", onBack)
                 Spacer(Modifier.width(10.dp))
-                Label("WARDROBE", pixel(24.sp), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
+                Label("ARMORY", pixel(24.sp), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
                 Counter("ic_coin", "${save.gold}", color = Palette.Gold)
             }
             Box(Modifier.align(BiasAlignment(0f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
-                GroundShadow(Modifier.size(width = 90.dp, height = 14.dp).offset(y = 4.dp))
-                HeroActor(shown, Modifier.size(136.dp))
+                HeroActor(shown, Modifier.size(150.dp), mood = if (preview != null) Mood.CHEER else Mood.IDLE)
             }
         }
         Row(Modifier.fillMaxWidth().background(Palette.Ink).padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TABS.forEachIndexed { i, name ->
+            TABS.forEachIndexed { i, (name, _) ->
                 Box(
                     Modifier.weight(1f).height(40.dp).pixelBox(if (i == tab) Palette.Purple else Palette.Panel, px = 2.dp)
                         .clickable(role = Role.Tab) { tab = i },
@@ -110,44 +107,20 @@ fun WardrobeScreen(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            when (tab) {
-                0 -> {
-                    Label("BUILD", pixel(13.sp, Palette.Title), outline = Palette.Ink)
-                    Grid(HeroLook.BODIES) { i ->
-                        Tile(selected = save.look.body == i, onClick = { onLook(save.look.copy(body = i)) }, caption = GameData.bodyNames[i]) {
-                            HeroSprite(save.look.copy(body = i), Modifier.fillMaxSize())
-                        }
-                    }
-                    Label("SKIN", pixel(13.sp, Palette.Title), outline = Palette.Ink)
-                    Swatches(SKIN_COLORS, save.look.skin) { onLook(save.look.copy(skin = it)) }
-                }
-                1 -> {
-                    Label("STYLE", pixel(13.sp, Palette.Title), outline = Palette.Ink)
-                    Grid(HeroLook.HAIR_STYLES) { i ->
-                        Tile(selected = save.look.hair == i, onClick = { onLook(save.look.copy(hair = i)) }, caption = GameData.hairNames[i]) {
-                            HeroSprite(save.look.copy(hair = i, accessory = 0), Modifier.fillMaxSize())
-                        }
-                    }
-                    Label("COLOUR", pixel(13.sp, Palette.Title), outline = Palette.Ink)
-                    Swatches(HAIR_COLORS, save.look.hairColor) { onLook(save.look.copy(hairColor = it)) }
-                }
-                else -> {
-                    val items = GameData.cosmetics(listOf(Slot.OUTFIT, Slot.ACCESSORY, Slot.WEAPON)[tab - 2])
-                    Grid(items.size) { i ->
-                        val item = items[i]
-                        val owned = save.owns(item)
-                        Tile(
-                            selected = save.wearing(item),
-                            previewing = preview == item,
-                            locked = !owned,
-                            caption = item.name,
-                            onClick = { if (owned) { preview = null; onWear(item) } else preview = item },
-                        ) { HeroSprite(save.look.with(item), Modifier.fillMaxSize()) }
-                    }
-                    val focus = preview ?: items.firstOrNull { save.wearing(it) }
-                    if (focus != null) ItemCard(save, focus, onBuy = { onBuy(focus); preview = null })
-                }
+            val items = GameData.cosmetics(TABS[tab].second)
+            Grid(items.size) { i ->
+                val item = items[i]
+                val owned = save.owns(item)
+                Tile(
+                    selected = save.wearing(item),
+                    previewing = preview == item,
+                    locked = !owned,
+                    caption = item.name,
+                    onClick = { if (owned) { preview = null; onWear(item) } else preview = item },
+                ) { HeroStill(save.look.with(item), Modifier.fillMaxSize()) }
             }
+            val focus = preview ?: items.firstOrNull { save.wearing(it) }
+            if (focus != null) ItemCard(save, focus, onBuy = { onBuy(focus); preview = null })
         }
     }
 }
@@ -159,7 +132,7 @@ private fun ItemCard(save: GameSave, item: Cosmetic, onBuy: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Label(item.name, pixel(18.sp, Palette.Title), maxLines = 1, outline = Palette.Ink)
-                BodyText(item.perk ?: "Looks only. No effect in battle.", color = if (item.perk != null) Palette.Lime else Palette.TextDim, size = 13)
+                BodyText(item.perk ?: if (item.slot == Slot.OUTFIT) "Switch any time. Looks only." else "No bonus.", color = if (item.perk != null) Palette.Lime else Palette.TextDim, size = 13)
                 if (!owned) {
                     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Sprite("ic_lock", Modifier.size(14.dp), tint = Palette.TextDim)
@@ -212,18 +185,5 @@ private fun Tile(
             if (selected) Sprite("ic_check", Modifier.align(Alignment.TopEnd).size(16.dp), tint = Palette.Lime)
         }
         Label(caption, pixel(11.sp, if (selected) Palette.Lime else Palette.Text), Modifier.padding(top = 2.dp), maxLines = 1, outline = Palette.Ink)
-    }
-}
-
-@Composable
-private fun Swatches(colors: List<Color>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        colors.forEachIndexed { i, c ->
-            Box(
-                Modifier.size(48.dp).pixelBox(c, border = if (i == selected) Palette.Lime else Palette.Ink)
-                    .clickable(role = Role.RadioButton) { onSelect(i) },
-                Alignment.Center,
-            ) { if (i == selected) Sprite("ic_check", Modifier.size(20.dp), tint = Palette.Ink) }
-        }
     }
 }

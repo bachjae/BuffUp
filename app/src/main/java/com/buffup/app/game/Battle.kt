@@ -135,6 +135,8 @@ data class BattleState(
     val restMs: Long = 0,
     /** The phase to return to when a pause ends. */
     val pausedFrom: BattlePhase = BattlePhase.FIGHT,
+    /** True right after a rep, so a miscount can be taken back once. */
+    val undoable: Boolean = false,
 ) {
     val monster: Monster get() = config.waves[wave]
     private val traits get() = monster.traits
@@ -264,6 +266,7 @@ data class BattleState(
             power = if (strike) 0 else (power + if (perfect) 2 else 1).coerceAtMost(config.powerMax),
             powerStrikes = powerStrikes + if (strike) 1 else 0,
             regenCarry = 0f,
+            undoable = true,
             lastHit = Hit(
                 seq = (lastHit?.seq ?: 0) + 1,
                 damage = damage,
@@ -291,6 +294,24 @@ data class BattleState(
             heroHp = (heroHp + (config.heroMaxHp * config.waveHeal).roundToInt()).coerceAtMost(config.heroMaxHp),
             phase = BattlePhase.REST,
             restMs = config.restMs(wave + 1),
+        )
+    }
+
+    /**
+     * Takes back the last rep when the camera counted one that wasn't done: the count drops by
+     * one, the monster gets its health back and the combo breaks. Only the latest rep, once.
+     */
+    fun undoRep(exercise: Exercise): BattleState {
+        val had = reps[exercise] ?: 0
+        if (phase != BattlePhase.FIGHT || !undoable || had <= 0) return this
+        val damage = lastHit?.damage ?: 0
+        return copy(
+            reps = reps + (exercise to had - 1),
+            monsterHp = (monsterHp + damage).coerceAtMost(monster.maxHp),
+            totalDamage = (totalDamage - damage).coerceAtLeast(0),
+            combo = 0,
+            power = (power - 1).coerceAtLeast(0),
+            undoable = false,
         )
     }
 

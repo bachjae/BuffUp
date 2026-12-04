@@ -32,6 +32,7 @@ import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Quest
 import com.buffup.app.game.Relic
+import com.buffup.app.game.Loot
 import com.buffup.app.game.Stage
 import com.buffup.app.game.Trophy
 import com.buffup.app.ui.components.Label
@@ -48,7 +49,14 @@ class GameActions(
     val fitnessTest: () -> Unit = {},
     val claimQuest: (Quest) -> Unit = {},
     val claimTrophy: (Trophy) -> Unit = {},
-    val claimChest: () -> Unit = {},
+    val claimLoot: () -> Loot? = { null },
+    val claimRaid: () -> Unit = {},
+    val dismissFreezeNotice: () -> Unit = {},
+    val openLog: () -> Unit = {},
+    val setGoal: (Int) -> Unit = {},
+    val setUnits: (kg: Boolean) -> Unit = {},
+    val setReminders: (Boolean) -> Unit = {},
+    val setReminderTime: (minutes: Int) -> Unit = {},
     val buyRelic: (Relic) -> Unit = {},
     val setVoice: (Boolean) -> Unit = {},
     val setFrontCamera: (Boolean) -> Unit = {},
@@ -77,6 +85,7 @@ fun MainTabs(save: GameSave, today: Long, tab: Int, onTab: (Int) -> Unit, action
                     onTrain = { training = it },
                     // A fresh run each time the gauntlet is opened.
                     onGauntlet = { gauntlet = GameData.gauntlet(System.nanoTime(), save.nextStage().id) },
+                    onLog = actions.openLog,
                 )
                 1 -> AdventureScreen(save, onStage = { briefing = it })
                 2 -> HeroScreen(save, today, actions)

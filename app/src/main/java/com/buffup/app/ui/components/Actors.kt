@@ -14,22 +14,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import android.content.res.Resources
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import com.buffup.app.game.GameData
 import com.buffup.app.game.HeroLook
 import kotlin.math.PI
-import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** How a character carries itself when nothing else is happening. */
@@ -58,36 +59,64 @@ private fun triggeredAt(key: Any, active: Boolean, now: Long): Long {
     return if (now < at) NEVER else at
 }
 
-private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)
-private fun ease(t: Float) = (1 - (1 - t.coerceIn(0f, 1f)).let { it * it })
-
-/** Wind up, strike, recover: arm and weapon angles for a swing at progress [p]. */
-private fun swing(p: Float, fists: Boolean): Pair<Float, Float> = when {
-    fists -> when {
-        p < 0.3f -> lerp(14f, -10f, ease(p / 0.3f)) to 30f
-        p < 0.5f -> lerp(-10f, 92f, ease((p - 0.3f) / 0.2f)) to 30f
-        else -> lerp(92f, 14f, ease((p - 0.5f) / 0.5f)) to 30f
+/** Decoded frames, shared by every actor on screen so a strip is read from disk once. */
+private object FrameCache {
+    private val cache = object : LruCache<Int, ImageBitmap>(64 * 1024 * 1024) {
+        override fun sizeOf(key: Int, value: ImageBitmap) = value.width * value.height * 4
     }
-    p < 0.35f -> lerp(14f, 150f, ease(p / 0.35f)) to lerp(30f, -35f, ease(p / 0.35f))
-    p < 0.55f -> lerp(150f, 62f, ease((p - 0.35f) / 0.2f)) to lerp(-35f, 125f, ease((p - 0.35f) / 0.2f))
-    else -> lerp(62f, 14f, ease((p - 0.55f) / 0.45f)) to lerp(125f, 30f, ease((p - 0.55f) / 0.45f))
+    fun get(resources: Resources, id: Int): ImageBitmap =
+        cache.get(id) ?: BitmapFactory.decodeResource(resources, id).asImageBitmap().also { cache.put(id, it) }
 }
 
-/** Draws [block] tinted by [filter] as one layer, so overlapping parts flash evenly. */
-private inline fun DrawScope.tinted(filter: ColorFilter?, alpha: Float, block: DrawScope.() -> Unit) {
-    if (filter == null && alpha >= 1f) { block(); return }
-    drawIntoCanvas { canvas ->
-        val paint = Paint().apply { colorFilter = filter; this.alpha = alpha }
-        canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset(-size.width, -size.height), Size(size.width * 3, size.height * 3)), paint)
-        block()
-        canvas.restore()
-    }
+/** The bitmaps of [strip], decoded once per strip. */
+@Composable
+private fun frames(strip: Strip): List<ImageBitmap> {
+    val resources = LocalContext.current.resources
+    return remember(strip) { strip.frames.map { FrameCache.get(resources, it) } }
+}
+
+/** Picks a frame from [sequence] by elapsed time, each held [ms] milliseconds; loops unless [hold]. */
+private fun step(sequence: IntArray, elapsed: Long, ms: Long, hold: Boolean = false): Int {
+    val i = (elapsed / ms).toInt()
+    return sequence[if (hold) i.coerceAtMost(sequence.size - 1) else i.mod(sequence.size)]
 }
 
 /**
- * The hero, drawn as vector art and animated by pose: breathes and blinks when idle, swings on
- * each [attackKey] change, flinches red on each [hurtKey] change, celebrates in [Mood.CHEER] and
- * collapses in [Mood.DOWN]. Muscles follow [LocalHeroBuild].
+ * Draws [image] so the character's feet land on the bottom of the box and its middle on the
+ * centre line, scaled so the character stands [fill] of the box's height.
+ */
+private fun DrawScope.drawCharacter(
+    image: ImageBitmap,
+    strip: Strip,
+    fill: Float,
+    dx: Float = 0f,
+    dy: Float = 0f,
+    alpha: Float = 1f,
+    filter: ColorFilter? = null,
+) {
+    val side = size.height * fill / strip.height
+    val left = size.width / 2 - strip.centerX * side + dx
+    val top = size.height - strip.foot * side + dy
+    drawImage(
+        image, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()), dstSize = IntSize(side.roundToInt(), side.roundToInt()),
+        alpha = alpha, colorFilter = filter, filterQuality = FilterQuality.Medium,
+    )
+}
+
+// Frame layout of a hero strip: idle 0-3, attack 4-6, hit 7, cheer 8-10, fall 11-12.
+private val HERO_IDLE = intArrayOf(0, 1, 2, 3, 2, 1)
+private val HERO_ATTACK = intArrayOf(4, 5, 5, 6, 6)
+private val HERO_CHEER = intArrayOf(8, 9, 10, 9)
+private val HERO_FALL = intArrayOf(11, 12)
+// Frame layout of a monster strip: idle 0-3, attack 4-6, hit 7, fall 8-9.
+private val MOB_IDLE = intArrayOf(0, 1, 2, 3)
+private val MOB_ATTACK = intArrayOf(4, 5, 5, 6, 6)
+private val MOB_FALL = intArrayOf(8, 9)
+
+/**
+ * The hero, rendered in 3D and played back frame by frame: breathes when idle, swings on each
+ * [attackKey] change, flinches red on each [hurtKey] change, celebrates in [Mood.CHEER] and
+ * falls in [Mood.DOWN]. Class and weapon come from [look].
  */
 @Composable
 fun HeroActor(
@@ -97,121 +126,86 @@ fun HeroActor(
     hurtKey: Int = 0,
     mood: Mood = Mood.IDLE,
 ) {
-    val build = LocalHeroBuild.current
+    val strip = Strips.all.getValue(GameData.heroStrip(look))
+    val images = frames(strip)
     val now = animationClock()
     val attackAt = triggeredAt(attackKey, attackKey != 0, now)
     val hurtAt = triggeredAt(hurtKey, hurtKey != 0, now)
     val moodAt = triggeredAt(mood, true, now)
-    val caster = look.weapon == GameData.WEAPON_STAFF
 
     Canvas(modifier) {
-        val unit = size.height / 120f
-        val breath = sin(now / 1000f * 2 * PI.toFloat() / 2.4f)
-        var pose = Pose(armFront = 14f + breath * 2f, armBack = 12f - breath * 1.5f, bob = breath * 0.7f, blink = (now % 3800) < 120)
+        val attack = now - attackAt
+        val hurt = now - hurtAt
         var dx = 0f
-        var dy = 0f
-        var tilt = 0f
-
-        val p = (now - attackAt) / ATTACK_MS
-        val hurt = 1f - ((now - hurtAt) / HIT_MS).coerceIn(0f, 1f)
-        when {
-            mood == Mood.DOWN -> {
-                val t = ((now - moodAt) / 700f).coerceIn(0f, 1f)
-                tilt = -82f * ease(t)
-                pose = pose.copy(mouth = Mouth.OUCH, armFront = 40f, armBack = 30f, bob = 0f)
+        val frame = when {
+            mood == Mood.DOWN -> step(HERO_FALL, now - moodAt, 160, hold = true)
+            attack in 0L..ATTACK_MS.toLong() -> {
+                dx = sin(attack / ATTACK_MS * PI.toFloat()) * size.width * 0.06f
+                step(HERO_ATTACK, attack, (ATTACK_MS / HERO_ATTACK.size).toLong(), hold = true)
             }
-            p in 0f..1f -> {
-                val (arm, weapon) = swing(p, look.weapon == 0)
-                pose = if (caster) pose.copy(armFront = lerp(14f, 160f, sin(p * PI.toFloat())), weapon = lerp(30f, -5f, sin(p * PI.toFloat())), glow = sin(p * PI.toFloat()), mouth = Mouth.SHOUT)
-                else pose.copy(armFront = arm, weapon = weapon, armBack = 12f + 22f * sin(p * PI.toFloat()), mouth = Mouth.SHOUT)
-                dx = sin(p * PI.toFloat()) * 12f * unit
+            hurt in 0L..HIT_MS.toLong() -> {
+                dx = -(1f - hurt / HIT_MS) * size.width * 0.05f
+                7
             }
-            mood == Mood.CHEER -> {
-                val hop = abs(sin(now / 1000f * 2 * PI.toFloat() * 1.4f))
-                val wave = sin(now / 1000f * 2 * PI.toFloat() * 2.8f) * 10f
-                dy = -hop * 8f * unit
-                pose = pose.copy(armFront = 150f + wave, armBack = 150f - wave, weapon = -10f, mouth = Mouth.SHOUT)
-            }
+            mood == Mood.CHEER -> step(HERO_CHEER, now - moodAt, 170)
+            else -> step(HERO_IDLE, now, 170)
         }
-        if (hurt > 0f && mood != Mood.DOWN) {
-            dx -= (hurt * 6f + sin(hurt * 28f) * hurt * 2.5f) * unit
-            pose = pose.copy(mouth = Mouth.OUCH)
-        }
-        val flash = if (hurt > 0.45f && mood != Mood.DOWN) ColorFilter.tint(Color(0xFFFF6B7A), BlendMode.Modulate) else null
-        val fade = if (mood == Mood.DOWN) 1f - 0.4f * ((now - moodAt) / 900f).coerceIn(0f, 1f) else 1f
-        translate(dx, dy) {
-            rotate(tilt, Offset(size.width / 2, size.height)) {
-                tinted(flash, fade) { drawHero(look, build, pose) }
-            }
-        }
+        val flash = if (hurt in 0L..140L && mood != Mood.DOWN) ColorFilter.tint(Color(0xFFFF6B7A), BlendMode.Modulate) else null
+        val fade = if (mood == Mood.DOWN) 1f - 0.35f * ((now - moodAt) / 900f).coerceIn(0f, 1f) else 1f
+        drawCharacter(images[frame], strip, fill = 0.92f, dx = dx, alpha = fade, filter = flash)
     }
 }
 
 /**
- * A monster, animated by transform: breathes (or hovers, if [flying]), recoils and flashes
- * white on each [hitKey] change, lunges on each [attackKey] change, and topples once [dead].
+ * A monster, rendered in 3D and played back frame by frame: idles, lunges on each [attackKey]
+ * change, recoils and flashes white on each [hitKey] change, and falls once [dead].
  */
 @Composable
 fun MonsterActor(
     art: String,
     modifier: Modifier = Modifier,
-    flying: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") flying: Boolean = false,
     hitKey: Int = 0,
     attackKey: Int = 0,
     dead: Boolean = false,
 ) {
-    val painter = painterResource(artRes(art))
+    val strip = Strips.all[art] ?: Strips.all.getValue("mob_dummy")
+    val images = frames(strip)
     val now = animationClock()
     val attackAt = triggeredAt(attackKey, attackKey != 0, now)
     val hitAt = triggeredAt(hitKey, hitKey != 0, now)
     val deadAt = triggeredAt(dead, dead, now)
 
     Canvas(modifier) {
-        val side = minOf(size.width, size.height) * 0.9f
-        val t = now / 1000f
+        val attack = now - attackAt
+        val hit = now - hitAt
         var dx = 0f
-        var dy = 0f
-        var sx = 1f
-        var sy = 1f
-        var angle = 0f
         var alpha = 1f
-        if (dead) {
-            val k = ((now - deadAt) / 700f).coerceIn(0f, 1f)
-            angle = 70f * ease(k)
-            dy = side * 0.15f * k
-            alpha = 1f - 0.75f * k
-        } else {
-            val breath = sin(t * 2 * PI.toFloat() / 2f)
-            if (flying) dy = (-0.08f + 0.04f * sin(t * 2 * PI.toFloat() / 1.6f)) * side
-            else { sy = 1f + 0.025f * breath; sx = 1f - 0.015f * breath }
-            val a = (now - attackAt) / 480f
-            if (a in 0f..1f) {
-                val k = sin(a * PI.toFloat())
-                dx = -k * side * 0.22f
-                sx *= 1f + 0.12f * k; sy *= 1f + 0.12f * k
-                angle = -10f * k
+        val frame = when {
+            dead -> {
+                alpha = 1f - 0.7f * ((now - deadAt - 500) / 600f).coerceIn(0f, 1f)
+                step(MOB_FALL, now - deadAt, 200, hold = true)
             }
-            val h = 1f - ((now - hitAt) / HIT_MS).coerceIn(0f, 1f)
-            if (h > 0f) {
-                dx += (h * 0.08f + sin(h * 30f) * h * 0.025f) * side
-                sx *= 1f - 0.08f * h; sy *= 1f + 0.06f * h
+            attack in 0L..480L -> {
+                dx = -sin(attack / 480f * PI.toFloat()) * size.width * 0.12f
+                step(MOB_ATTACK, attack, 96, hold = true)
             }
-        }
-        val hit = 1f - ((now - hitAt) / HIT_MS).coerceIn(0f, 1f)
-        val flash = if (hit > 0.5f && !dead) ColorFilter.tint(Color.White, BlendMode.SrcIn) else null
-        // Ground shadow, shrinking as a flier rises.
-        if (!dead || alpha > 0.3f) {
-            val sw = side * (if (flying) 0.5f else 0.7f)
-            drawOval(Color.Black.copy(alpha = 0.25f * alpha), Offset(size.width / 2 - sw / 2 + dx, size.height - side * 0.07f), Size(sw, side * 0.1f))
-        }
-        val left = (size.width - side) / 2
-        val top = size.height - side - side * 0.03f
-        translate(left + dx, top + dy) {
-            rotate(angle, Offset(side / 2, side)) {
-                scale(sx, sy, Offset(side / 2, side)) {
-                    with(painter) { draw(Size(side, side), alpha = alpha, colorFilter = flash) }
-                }
+            hit in 0L..HIT_MS.toLong() -> {
+                dx = (1f - hit / HIT_MS) * size.width * 0.06f
+                7
             }
+            else -> step(MOB_IDLE, now, 190)
         }
+        val flash = if (hit in 0L..120L && !dead) ColorFilter.tint(Color.White.copy(alpha = 0.85f), BlendMode.SrcAtop) else null
+        drawCharacter(images[frame], strip, fill = 0.9f, dx = dx, alpha = alpha, filter = flash)
     }
+}
+
+/** The hero standing still, for tiles and lists where a moving hero would be too busy. */
+@Composable
+fun HeroStill(look: HeroLook, modifier: Modifier = Modifier, fill: Float = 0.92f) {
+    val strip = Strips.all.getValue(GameData.heroStrip(look))
+    val resources = LocalContext.current.resources
+    val image = remember(strip) { FrameCache.get(resources, strip.frames[0]) }
+    Canvas(modifier) { drawCharacter(image, strip, fill) }
 }

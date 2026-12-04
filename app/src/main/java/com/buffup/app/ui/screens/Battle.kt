@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -188,6 +190,8 @@ private fun Battle(
             onEnd = controller::end,
             onFlip = { onFrontCamera(!save.frontCamera) },
             onSkipRest = controller::skipRest,
+            onAddRep = controller::addRep,
+            onRemoveRep = controller::removeRep,
         )
     }
 }
@@ -206,6 +210,8 @@ fun BattleHud(
     onEnd: () -> Unit,
     onFlip: () -> Unit,
     onSkipRest: () -> Unit = {},
+    onAddRep: () -> Unit = {},
+    onRemoveRep: () -> Unit = {},
 ) {
     val training = state.config.training
 
@@ -249,6 +255,13 @@ fun BattleHud(
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                     Label("${state.totalReps}", pixel(64.sp), maxLines = 1, outline = Palette.Ink)
                     Label(" REPS", pixel(18.sp), Modifier.padding(bottom = 12.dp), maxLines = 1, outline = Palette.Ink)
+                    if (state.phase == BattlePhase.FIGHT) {
+                        // Miscounts happen: a missed rep or a phantom one is a tap to fix.
+                        Spacer(Modifier.width(10.dp))
+                        RepFix("ic_remove", "Remove a rep", state.undoable, onRemoveRep)
+                        Spacer(Modifier.width(6.dp))
+                        RepFix("ic_add", "Add a rep the camera missed", true, onAddRep)
+                    }
                 }
                 if (state.combo >= 2) {
                     Column(horizontalAlignment = Alignment.End) {
@@ -544,4 +557,15 @@ private fun HitText(state: BattleState) {
             }
         }
     }
+}
+
+/** A small round button beside the rep count for fixing a miscount. */
+@Composable
+private fun RepFix(icon: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(bottom = 12.dp).size(38.dp)
+            .pixelBox(Palette.Panel.copy(alpha = if (enabled) 0.85f else 0.4f), if (enabled) Palette.PanelHi else Palette.Ink)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
+        Alignment.Center,
+    ) { Sprite(icon, Modifier.size(18.dp), tint = if (enabled) Palette.Text else Palette.TextDim) }
 }

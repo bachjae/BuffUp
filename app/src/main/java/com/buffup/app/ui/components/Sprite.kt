@@ -9,27 +9,11 @@ import androidx.compose.ui.res.painterResource
 import com.buffup.app.R
 
 /**
- * Game code refers to art by name so it stays free of Android resources. All of it is vector
- * art built by tools/art/build.py: full-colour pictures for monsters, items and rewards, and
- * single-colour interface icons.
+ * Game code refers to art by name so it stays free of Android resources. Monsters are rendered
+ * 3D frames (see [Strips], built by tools/art/blender); items, rewards and interface icons are
+ * vector drawables.
  */
 private val PICTURES = mapOf(
-    "mob_goblin" to R.drawable.mob_goblin, "mob_imp" to R.drawable.mob_imp, "mob_boar" to R.drawable.mob_boar,
-    "mob_rat" to R.drawable.mob_rat, "mob_sheep" to R.drawable.mob_sheep,
-    "mob_rabbit" to R.drawable.mob_rabbit, "mob_troll" to R.drawable.mob_troll,
-    "mob_bat" to R.drawable.mob_bat, "mob_vampire" to R.drawable.mob_vampire,
-    "mob_zombie" to R.drawable.mob_zombie, "mob_skeleton" to R.drawable.mob_skeleton,
-    "mob_pig" to R.drawable.mob_pig, "mob_mouse" to R.drawable.mob_mouse,
-    "mob_minotaur" to R.drawable.mob_minotaur, "mob_sprite" to R.drawable.mob_sprite,
-    "mob_wolf" to R.drawable.mob_wolf, "mob_moth" to R.drawable.mob_moth,
-    "mob_lizard" to R.drawable.mob_lizard, "mob_shaman" to R.drawable.mob_shaman,
-    "mob_orc" to R.drawable.mob_orc, "mob_franken" to R.drawable.mob_franken,
-    "mob_drake" to R.drawable.mob_drake, "mob_ogre" to R.drawable.mob_ogre, "mob_wasp" to R.drawable.mob_wasp,
-    "mob_warthog" to R.drawable.mob_warthog, "mob_alien" to R.drawable.mob_alien,
-    "mob_knight" to R.drawable.mob_knight, "mob_dragon" to R.drawable.mob_dragon,
-    "mob_ghoul" to R.drawable.mob_ghoul, "mob_golem" to R.drawable.mob_golem,
-    "mob_reaper" to R.drawable.mob_reaper, "mob_lunar" to R.drawable.mob_lunar,
-    "mob_titan" to R.drawable.mob_titan, "mob_dummy" to R.drawable.mob_dummy,
     "r_gauntlets" to R.drawable.r_gauntlets, "r_boots" to R.drawable.r_boots, "r_belt" to R.drawable.r_belt,
     "r_band" to R.drawable.r_band, "r_charm" to R.drawable.r_charm, "r_hourglass" to R.drawable.r_hourglass,
     "r_coin" to R.drawable.r_coin, "r_wind" to R.drawable.r_wind, "r_lens" to R.drawable.r_lens,
@@ -62,9 +46,10 @@ private val SYMBOLS = mapOf(
 )
 
 /** True when [art] names a drawable, rather than falling back to the placeholder. */
-fun hasArt(art: String): Boolean = art in PICTURES || art in SYMBOLS
+fun hasArt(art: String): Boolean = art in PICTURES || art in SYMBOLS || art in Strips.all
 
-fun artRes(art: String): Int = PICTURES[art] ?: SYMBOLS[art] ?: R.drawable.mob_dummy
+fun artRes(art: String): Int =
+    PICTURES[art] ?: SYMBOLS[art] ?: (Strips.all[art] ?: Strips.all.getValue("mob_dummy")).frames[0]
 
 /** True for a single-colour interface icon, which should be tinted to match its text. */
 fun String.isSymbol(): Boolean = this in SYMBOLS

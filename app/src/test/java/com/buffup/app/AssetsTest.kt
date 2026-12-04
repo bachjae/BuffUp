@@ -8,27 +8,25 @@ import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
 import com.buffup.app.game.Slot
 import com.buffup.app.ui.components.hasArt
-import com.buffup.app.ui.components.hasStrip
+import com.buffup.app.ui.components.Strips
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import javax.imageio.ImageIO
 
 /**
  * Art is referred to by name, and a wrong name quietly falls back to a placeholder. These tests
  * make sure everything the game can show has real art behind it.
  */
 class AssetsTest {
-    private val hero = File("src/main/assets/hero")
-    private val frame = 160
+    private val frames = File("src/main/res/drawable-nodpi")
 
     @Test fun everyMonsterHasAStillAndAnAnimation() {
         val mobs = (1..120).flatMap { id -> GameData.stage(id).waves.map { it.mob } } +
             (0L..20L).flatMap { GameData.dailyBoss(it, 30).waves.map { w -> w.mob } } + GameData.roster
         for (art in mobs.map { it.art }.toSet() + GameData.trainingDummy.art) {
             assertTrue("no image for $art", hasArt(art))
-            assertTrue("no animation for $art", hasStrip(art))
+            assertEquals("frames for $art", 10, Strips.all[art]?.frames?.size)
         }
     }
 
@@ -40,38 +38,16 @@ class AssetsTest {
         names.toSet().forEach { assertTrue("no image for $it", hasArt(it)) }
     }
 
-    @Test fun everyWardrobeChoiceHasItsLayer() {
-        fun need(name: String) = assertTrue("missing hero layer $name", File(hero, "$name.png").isFile)
-        repeat(HeroLook.BODIES) { b ->
-            repeat(HeroLook.SKINS) { need("body_${b}_$it") }
-            GameData.cosmetics(Slot.OUTFIT).forEach { need("outfit_${b}_${it.index}") }
+    /** Every hero class can hold every weapon, with all thirteen frames of its moves. */
+    @Test fun everyHeroAndWeaponHasRenderedFrames() {
+        for (outfit in GameData.cosmetics(Slot.OUTFIT)) for (weapon in GameData.cosmetics(Slot.WEAPON)) {
+            val key = GameData.heroStrip(HeroLook(outfit = outfit.index, weapon = weapon.index))
+            val strip = Strips.all[key]
+            assertTrue("no frames for ${outfit.name} with ${weapon.name}", strip != null)
+            assertEquals(13, strip!!.frames.size)
+            repeat(13) { i -> assertTrue("missing hero_${key}_$i", File(frames, "hero_${key}_%02d.webp".format(i)).isFile) }
+            assertTrue(strip.height in 0.3f..1f && strip.foot in 0.5f..1f && strip.centerX in 0.2f..0.8f)
         }
-        repeat(HeroLook.HAIR_STYLES - 1) { h -> repeat(HeroLook.HAIR_COLORS) { need("hair_${h}_$it") } }
-        GameData.cosmetics(Slot.ACCESSORY).filter { it.index > 0 }.forEach { need("hat_${it.index}") }
-        GameData.cosmetics(Slot.WEAPON).filter { it.index > 0 }.forEach {
-            need("weapon_${it.index}_front")
-            need("weapon_${it.index}_behind")
-        }
-        assertEquals(GameData.hairNames.size, HeroLook.HAIR_STYLES)
-    }
-
-    /** Opaque pixels of a weapon, front and behind layers together, in one animation frame. */
-    private fun weaponPixels(index: Int, frameIndex: Int): Int = listOf("front", "behind").sumOf { part ->
-        val img = ImageIO.read(File(hero, "weapon_${index}_$part.png"))
-        var count = 0
-        for (y in 0 until frame) for (x in frameIndex * frame until (frameIndex + 1) * frame) {
-            if ((img.getRGB(x, y) ushr 24) > 0) count++
-        }
-        count
-    }
-
-    /** A hero holding a mace must be seen holding a mace: every weapon is drawn when standing still. */
-    @Test fun everyWeaponIsVisibleInTheHerosHand() {
-        for (weapon in GameData.cosmetics(Slot.WEAPON).filter { it.index > 0 }) {
-            assertTrue("${weapon.name} is invisible while standing", weaponPixels(weapon.index, 0) > 20)
-            // The staff is swung with the casting frames, every other weapon with the slash.
-            val attack = if (weapon.index == GameData.WEAPON_STAFF) 15..21 else 9..14
-            assertTrue("${weapon.name} vanishes mid-attack", attack.count { weaponPixels(weapon.index, it) > 20 } >= attack.count() - 1)
-        }
+        assertEquals(GameData.heroClasses.size, GameData.cosmetics(Slot.OUTFIT).size)
     }
 }

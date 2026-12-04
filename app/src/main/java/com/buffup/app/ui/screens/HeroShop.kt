@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +39,12 @@ import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
 import com.buffup.app.game.Progression
-import com.buffup.app.game.Progression.currentStreak
+import com.buffup.app.game.Daily
+import com.buffup.app.game.Daily.currentStreak
+import com.buffup.app.game.Gym
+import com.buffup.app.game.Gym.trend
+import com.buffup.app.game.Lift
+import com.buffup.app.game.LiftKind
 import com.buffup.app.game.Progression.level
 import com.buffup.app.game.Progression.maxHp
 import com.buffup.app.game.Progression.statCap
@@ -67,6 +71,16 @@ import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.body
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
+import com.buffup.app.ui.components.DialogPanel
 import kotlin.math.roundToInt
 
 @Composable
@@ -74,6 +88,8 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
     var wardrobe by rememberSaveable { mutableStateOf(false) }
     var credits by rememberSaveable { mutableStateOf(false) }
     var trophies by rememberSaveable { mutableStateOf(false) }
+    var chart by remember { mutableStateOf<Lift?>(null) }
+    chart?.let { LiftChartDialog(save, it) { chart = null } }
     if (credits) CreditsDialog { credits = false }
     if (trophies) TrophiesDialog(save, actions.claimTrophy) { trophies = false }
     if (wardrobe) {
@@ -104,6 +120,11 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
         ) {
             SectionTitle("This week")
             WeekChart(save, today)
+
+            if (save.bests.isNotEmpty()) {
+                SectionTitle("Lift progress")
+                LiftProgress(save) { chart = it }
+            }
 
             SectionTitle("Stats")
             Panel(Modifier.fillMaxWidth()) {
@@ -168,6 +189,13 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
 
             SectionTitle("Settings")
             Panel(Modifier.fillMaxWidth(), padding = 4.dp) {
+                GoalSetting(save.goalSets, actions.setGoal)
+                Divider()
+                Toggle("ic_bell", "Daily reminder", "A nudge at ${clock(save.reminderMinutes)} if today's goal isn't done.", save.remindersOn, actions.setReminders)
+                if (save.remindersOn) TimeSetting(save.reminderMinutes, actions.setReminderTime)
+                Divider()
+                Toggle("ic_dumbbell", "Kilograms", "Log and show weights in kg instead of lb.", save.useKg, actions.setUnits)
+                Divider()
                 Toggle(if (save.voiceEnabled) "ic_sound" else "ic_sound_off", "Voice coach", "Calls out reps and warnings so you never have to look.", save.voiceEnabled, actions.setVoice)
                 Divider()
                 Toggle("ic_target", "Auto-pick moves", "Switches to each monster's weak move for you.", save.autoMove, actions.setAutoMove)
@@ -283,29 +311,195 @@ private fun FitnessCard(save: GameSave, actions: GameActions) {
     }
 }
 
-private const val OTHER_CREDITS = """Backdrops: Gothicvania Town, Gothicvania Church, Warped Caves, Mountain at Dusk, Forest Background, Magic Cliffs and Industrial Parallax Background by Ansimuz, CC0 (opengameart.org).
-Relic icons: generated with a port of ZzSprite by Frank Force, MIT.
-Fonts: Lilita One and Nunito, SIL Open Font License.
+private const val CREDITS = """Heroes: KayKit Adventurers by Kay Lousberg (kaylousberg.com), CC0.
+Monsters: Ultimate Monsters by Quaternius (quaternius.com), CC0.
+Rendered in Blender.
+Fonts: Barlow Condensed and Inter, SIL Open Font License.
+Icons: Material Symbols by Google, Apache 2.0."""
 
-"""
-
-/** Attribution for every third-party asset. The LPC licences require this to ship in the app. */
+/** Attribution for the art and fonts in the app. */
 @Composable
 private fun CreditsDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val text = remember {
-        OTHER_CREDITS + runCatching { context.assets.open("lpc_credits.txt").bufferedReader().use { it.readText() } }.getOrDefault("")
-    }
     Dialog(onDismissRequest = onDismiss) {
-        Panel(padding = 10.dp) {
+        DialogPanel(footer = { PixelButton("CLOSE", onDismiss, Modifier.fillMaxWidth(), color = Palette.PanelHi, height = 46.dp) }) {
             DialogTitle("CREDITS", onDismiss)
             Spacer(Modifier.height(8.dp))
-            Inset(Modifier.fillMaxWidth().height(380.dp)) {
-                BodyText(text, Modifier.verticalScroll(rememberScrollState()), size = 12, color = Palette.Text)
-            }
-            Spacer(Modifier.height(10.dp))
-            PixelButton("CLOSE", onDismiss, Modifier.fillMaxWidth(), color = Palette.PanelHi, height = 46.dp)
+            BodyText(CREDITS, size = 13, color = Palette.Text)
+            BodyText("Thank you to the artists who share their work freely.", Modifier.padding(top = 10.dp), size = 12)
         }
+    }
+}
+
+private fun clock(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    val h12 = if (h % 12 == 0) 12 else h % 12
+    return "%d:%02d %s".format(h12, m, if (h < 12) "AM" else "PM")
+}
+
+/** How many sets make a day count. Light suits a busy week; Hard suits a training block. */
+@Composable
+private fun GoalSetting(goal: Int, onGoal: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Sprite("ic_target", Modifier.size(26.dp), tint = Palette.Lime)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Label("Daily goal", pixel(16.sp), maxLines = 1)
+                BodyText("Sets a day to keep the streak. A fight counts as one or more.", size = 12)
+            }
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Daily.GOAL_OPTIONS.forEach { option ->
+                val picked = option == goal
+                Column(
+                    Modifier.weight(1f).pixelBox(if (picked) Palette.PanelHi else Palette.Inset, if (picked) Palette.Lime else Palette.Ink, bevel = picked)
+                        .clickable(role = Role.RadioButton) { onGoal(option) }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Label("$option SETS", pixel(16.sp, if (picked) Palette.Lime else Palette.Text), maxLines = 1)
+                    Label(Daily.goalLabel(option).uppercase(), body(10.sp, Palette.TextDim, bold = true), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** The reminder time, moved half an hour at a time. */
+@Composable
+private fun TimeSetting(minutes: Int, onTime: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        PixelButton("", { onTime(Math.floorMod(minutes - 30, 24 * 60)) }, Modifier.width(48.dp), color = Palette.PanelHi, icon = "ic_remove", height = 38.dp)
+        Label(clock(minutes), pixel(18.sp), Modifier.weight(1f), align = TextAlign.Center, maxLines = 1)
+        PixelButton("", { onTime(Math.floorMod(minutes + 30, 24 * 60)) }, Modifier.width(48.dp), color = Palette.PanelHi, icon = "ic_add", height = 38.dp)
+    }
+}
+
+private fun bestText(lift: Lift, save: GameSave): String {
+    val best = save.bests[lift] ?: return ""
+    val kg = save.useKg
+    return when (lift.kind) {
+        LiftKind.WEIGHT -> "${Gym.weightText(best.weight, kg)} ${Gym.unit(kg)}"
+        LiftKind.BODYWEIGHT -> "${best.reps} reps"
+        LiftKind.TIME -> Gym.duration(best.seconds)
+        LiftKind.CARDIO -> if (best.distance > 0) "%.1f %s".format(best.distance, if (kg) "km" else "mi") else Gym.duration(best.seconds)
+    }
+}
+
+/** What a chart point means for a lift, for the axis caption. */
+private fun trendUnit(lift: Lift, kg: Boolean): String = when (lift.kind) {
+    LiftKind.WEIGHT -> "Est. one-rep max (${Gym.unit(kg)})"
+    LiftKind.BODYWEIGHT -> "Most reps in a set"
+    LiftKind.TIME -> "Longest hold (seconds)"
+    LiftKind.CARDIO -> "Distance, or minutes when no distance"
+}
+
+/** Each logged lift's best, with a small trend line, most recently trained first. */
+@Composable
+private fun LiftProgress(save: GameSave, onOpen: (Lift) -> Unit) {
+    val lifts = save.bests.entries.sortedByDescending { it.value.day }.map { it.key }.take(6)
+    Panel(Modifier.fillMaxWidth(), padding = 4.dp) {
+        lifts.forEachIndexed { i, lift ->
+            if (i > 0) Divider()
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(lift) }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Label(lift.label, pixel(16.sp), maxLines = 1)
+                    Label("Best ${bestText(lift, save)}", body(12.sp), maxLines = 1)
+                }
+                Sparkline(save.trend(lift).map { it.second }, lift.stat.color, Modifier.size(width = 96.dp, height = 34.dp))
+                Spacer(Modifier.width(6.dp))
+                Sprite("ic_chevron", Modifier.size(18.dp), tint = Palette.TextDim)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sparkline(values: List<Float>, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        if (values.size < 2) {
+            drawCircle(color, 4.dp.toPx(), Offset(size.width - 4.dp.toPx(), size.height / 2))
+            return@Canvas
+        }
+        val lo = values.min()
+        val hi = values.max().coerceAtLeast(lo + 1e-3f)
+        val pts = values.mapIndexed { i, v ->
+            Offset(i * size.width / (values.size - 1), size.height - 3.dp.toPx() - (v - lo) / (hi - lo) * (size.height - 6.dp.toPx()))
+        }
+        val path = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+        drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(color, 3.5.dp.toPx(), pts.last())
+    }
+}
+
+/** One lift's history as a line chart, with its records under it. */
+@Composable
+private fun LiftChartDialog(save: GameSave, lift: Lift, onDismiss: () -> Unit) {
+    val kg = save.useKg
+    val points = save.trend(lift)
+    val values = points.map { (_, v) -> if (lift.kind == LiftKind.WEIGHT && kg) v * Gym.KG_PER_LB else v }
+    Dialog(onDismissRequest = onDismiss) {
+        DialogPanel {
+            DialogTitle(lift.label.uppercase(), onDismiss)
+            BodyText(trendUnit(lift, kg), Modifier.padding(top = 6.dp), size = 12)
+            Inset(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                if (values.size < 2) {
+                    BodyText("Log it once more to see a trend.", Modifier.fillMaxWidth().padding(vertical = 30.dp), align = TextAlign.Center)
+                } else {
+                    val lo = values.min()
+                    val hi = values.max()
+                    Row {
+                        Column(Modifier.height(160.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Label(Gym.weightText(hi.roundToInt().toFloat(), false), body(10.sp), maxLines = 1)
+                            Label(Gym.weightText(lo.roundToInt().toFloat(), false), body(10.sp), maxLines = 1)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        LineChart(values, lift.stat.color, Modifier.weight(1f).height(160.dp))
+                    }
+                    val first = points.first().first
+                    BodyText(
+                        "${values.size} sessions over ${points.last().first - first + 1} days. " +
+                            "Change: ${if (values.last() >= values.first()) "+" else ""}${Gym.weightText((values.last() - values.first()).roundToInt().toFloat(), false)}",
+                        Modifier.padding(top = 8.dp), size = 12,
+                    )
+                }
+            }
+            SectionTitle("Records", Modifier.padding(top = 12.dp))
+            BodyText("Best: ${bestText(lift, save)}", Modifier.padding(top = 4.dp), color = Palette.Text)
+            val best = save.bests[lift]
+            if (lift.kind == LiftKind.WEIGHT && best != null) {
+                BodyText("Estimated one-rep max: ${Gym.weightText(best.oneRm.roundToInt().toFloat(), kg)} ${Gym.unit(kg)}", color = Palette.Text)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LineChart(values: List<Float>, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val lo = values.min()
+        val hi = values.max().coerceAtLeast(lo + 1e-3f)
+        val pad = 6.dp.toPx()
+        repeat(4) { i ->
+            val y = pad + i * (size.height - 2 * pad) / 3
+            drawLine(Palette.Line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        }
+        val pts = values.mapIndexed { i, v ->
+            Offset(pad + i * (size.width - 2 * pad) / (values.size - 1), size.height - pad - (v - lo) / (hi - lo) * (size.height - 2 * pad))
+        }
+        val line = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+        val fill = Path().apply {
+            addPath(line)
+            lineTo(pts.last().x, size.height)
+            lineTo(pts.first().x, size.height)
+            close()
+        }
+        drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.35f), Color.Transparent)))
+        drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        pts.forEach { drawCircle(Palette.Inset, 4.dp.toPx(), it); drawCircle(color, 2.5.dp.toPx(), it) }
     }
 }
 

@@ -27,6 +27,7 @@ import com.buffup.app.game.Stage
 import com.buffup.app.ui.screens.BattleScreen
 import com.buffup.app.ui.screens.FitnessTestScreen
 import com.buffup.app.ui.screens.GameActions
+import com.buffup.app.ui.screens.LogWorkoutScreen
 import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
 import com.buffup.app.ui.screens.ResultScreen
@@ -48,6 +49,7 @@ private sealed interface Overlay {
     data class Battle(val stage: Stage?, val exercise: Exercise, val attempt: Int = 0) : Overlay
     data class Result(val summary: RewardSummary, val exercise: Exercise) : Overlay
     data object FitnessTest : Overlay
+    data object Log : Overlay
 }
 
 @Composable
@@ -82,7 +84,14 @@ private fun App(vm: GameViewModel) {
                 fitnessTest = { overlay = Overlay.FitnessTest },
                 claimQuest = vm::claim,
                 claimTrophy = vm::claim,
-                claimChest = vm::claimChest,
+                claimLoot = vm::claimLoot,
+                claimRaid = vm::claimRaid,
+                dismissFreezeNotice = vm::dismissFreezeNotice,
+                openLog = { overlay = Overlay.Log },
+                setGoal = vm::setGoal,
+                setUnits = vm::setUnits,
+                setReminders = vm::setReminders,
+                setReminderTime = vm::setReminderTime,
                 buyRelic = vm::buy,
                 setVoice = vm::setVoice,
                 setFrontCamera = vm::setFrontCamera,
@@ -126,6 +135,7 @@ private fun App(vm: GameViewModel) {
                     onHome = { overlay = null },
                 )
             }
+            Overlay.Log -> LogWorkoutScreen(current, onClose = { overlay = null }, onSave = vm::logWorkout)
             Overlay.FitnessTest -> FitnessTestScreen(
                 frontCamera = current.frontCamera,
                 voiceEnabled = current.voiceEnabled,
