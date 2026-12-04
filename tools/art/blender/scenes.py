@@ -6,6 +6,22 @@ R = f'{Q}/rpg_items_pack'; PG = f'{Q}/platformer_game_pack'
 SN = f'{Q}/simple_nature_pack'; CR = f'{Q}/crops_pack'; RTS = f'{Q}/real_time_strategy_pack'; DP = D
 def nat(*names): return [f'{N}/{n}.glb' for n in names]
 def rng(stem, a, b): return [f'{N}/{stem}_{i}.glb' for i in range(a, b + 1)]
+CY = [0.08, 0.7, 1.0]; PU = [0.5, 0.18, 1.0]
+
+
+def clusters(spots, seed=3):
+    """Glowing crystal clusters: one big crystal per spot with smaller ones leaning off it."""
+    import random
+    rnd = random.Random(seed); out = []
+    for x, y, s, tint in spots:
+        for k in range(4):
+            out.append({'file': f'{R}/Crystal{rnd.choice([2, 3, 4, 5])}.glb',
+                        'loc': [x + rnd.uniform(-1.2, 1.2) * (k > 0), y + rnd.uniform(-1, 1) * (k > 0), 0], 'rz': rnd.uniform(0, 360),
+                        's': s * (1 if k == 0 else rnd.uniform(0.45, 0.75)), 'glow': 0.9, 'tint': tint,
+                        'tilt': [0, 0] if k == 0 else [rnd.uniform(-28, 28), rnd.uniform(-28, 28)]})
+    return out
+
+
 CAM = {'loc': [0, 9, 1.9], 'look': [0, -12, 1.6], 'lens': 28}
 ZONES = {
     'zone_meadow': dict(
@@ -30,12 +46,14 @@ ZONES = {
         groups=[
             {'files': nat(*[f'Rock_{i}' for i in range(1, 8)]), 'n': 30, 'x': [-40, 40], 'y': [-50, -16], 's': [7, 14], 'gap': 4},
             {'files': nat(*[f'Rock_{i}' for i in range(1, 8)]), 'n': 16, 'x': [-16, 16], 'y': [-16, 2], 's': [2.5, 5], 'clear': [6, -12]},
-            {'files': [f'{R}/Crystal{i}.glb' for i in (1, 2, 3, 4, 5)], 'n': 30, 'x': [-18, 18], 'y': [-30, 3], 's': [1.6, 3.0], 'clear': [4, -5], 'glow': 1.2},
-            {'files': [f'{CR}/Mushroom_{i}.glb' for i in (1, 2, 3, 4)], 'n': 18, 'x': [-10, 10], 'y': [-15, 5], 's': [2.5, 4.0], 'clear': [3, -3], 'glow': 0.6},
+            {'files': [f'{R}/Crystal{i}.glb' for i in (2, 3, 4, 5)], 'n': 16, 'x': [-18, 18], 'y': [-30, 2], 's': [2.2, 3.8], 'clear': [5, -6], 'glow': 0.8, 'tints': [CY, PU]},
+            {'files': [f'{CR}/Mushroom_{i}.glb' for i in (1, 2, 3, 4)], 'n': 10, 'x': [-12, 12], 'y': [-16, 4], 's': [2.8, 4.2], 'clear': [3.4, -3], 'glow': 0.5, 'tints': [[0.2, 0.45, 1.0], [0.55, 0.25, 1.0]]},
             {'files': [f'{DP}/Rock{i}.glb' for i in range(1, 6)], 'n': 30, 'x': [-12, 12], 'y': [-20, 6], 's': [0.6, 1.2], 'clear': [2.6, -2]},
         ],
         emissive={'crystal': 6, 'Crystal': 6, 'Light': 4},
-        lights=[{'loc': [-6, -6, 2], 'color': [0.3, 0.9, 1.0], 'k': 900, 'r': 1}, {'loc': [7, -10, 2.5], 'color': [0.6, 0.4, 1.0], 'k': 900, 'r': 1},
+        place=clusters([(-8.5, -7, 5.5, CY), (9.5, -10, 6, PU), (-15, -20, 7, PU), (16, -24, 7.5, CY), (3, -34, 7, CY), (-4, -28, 5, PU)]),
+        lights=[{'loc': [-7.5, -6, 2.5], 'color': [0.3, 0.9, 1.0], 'k': 1400, 'r': 1}, {'loc': [8.5, -9, 2.5], 'color': [0.65, 0.4, 1.0], 'k': 1400, 'r': 1},
+                {'loc': [-14, -19, 3], 'color': [0.65, 0.4, 1.0], 'k': 1200, 'r': 1}, {'loc': [15, -23, 3], 'color': [0.3, 0.9, 1.0], 'k': 1200, 'r': 1},
                 {'loc': [0, 2, 4], 'color': [0.5, 0.7, 1.0], 'k': 400, 'r': 2}],
         sky=[[0.02, 0.015, 0.04], [0.08, 0.06, 0.15]],
     ),

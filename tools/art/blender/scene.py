@@ -1,5 +1,5 @@
 """Renders a battle backdrop: CC0 props scattered on a ground plane, seen from where the fight is,
-The sky is left transparent and a depth pass is written for compose.py, which adds sky and haze.
+with distance haze baked into the materials. The sky is left transparent for compose.py.
 usage: scene.py -- job.json
 job: {out, name, w, h, samples, seed, ground:[r,g,b], fog:[r,g,b], fog_dist, ambient:[r,g,b], ambient_k,
       sun:{dir:[x,y,z], color, k}, cam:{loc, look, lens}, lights:[{loc, color, k, r}], groups:[{files, n, x, y, s, rz}],
@@ -22,7 +22,7 @@ rnd = random.Random(J.get('seed', 1))
 cache = {}
 
 
-def add(path, loc, rz, s, glow=0):
+def add(path, loc, rz, s, glow=0, tint=None, tilt=(0, 0)):
     """Imports a model once, then links copies of its meshes."""
     if path not in cache:
         before = set(bpy.data.objects)
@@ -39,8 +39,9 @@ def add(path, loc, rz, s, glow=0):
     out = []
     for src in cache[path]:
         o = src.copy(); sc.collection.objects.link(o); o.hide_render = False; o.hide_viewport = False
-        o.location = loc; o.rotation_euler = (0, 0, math.radians(rz)); o.scale = (s, s, s); out.append(o)
+        o.location = loc; o.rotation_euler = (math.radians(tilt[0]), math.radians(tilt[1]), math.radians(rz)); o.scale = (s, s, s); out.append(o)
         if glow: o['glow'] = glow
+        if tint: o['tint'] = list(tint)
     return out
 
 
@@ -55,10 +56,10 @@ for g in J.get('groups', []):
         gap = g.get('gap', 0)
         if gap and any((Vector((x, y)) - p).length < gap for p in placed): continue
         placed.append(Vector((x, y)))
-        add(rnd.choice(g['files']), (x, y, g.get('z', 0)), rnd.uniform(*g.get('rz', [0, 360])), rnd.uniform(*g.get('s', [1, 1])), g.get('glow', 0))
+        add(rnd.choice(g['files']), (x, y, g.get('z', 0)), rnd.uniform(*g.get('rz', [0, 360])), rnd.uniform(*g.get('s', [1, 1])), g.get('glow', 0), rnd.choice(g['tints']) if g.get('tints') else None)
         n += 1
 for p in J.get('place', []):
-    add(p['file'], tuple(p['loc']), p.get('rz', 0), p.get('s', 1))
+    add(p['file'], tuple(p['loc']), p.get('rz', 0), p.get('s', 1), p.get('glow', 0), p.get('tint'), p.get('tilt', (0, 0)))
 
 bpy.ops.mesh.primitive_plane_add(size=400, location=(0, -150, 0)); ground = bpy.context.object
 gm = bpy.data.materials.new("Ground"); gm.use_nodes = True; ground.data.materials.append(gm)
@@ -88,10 +89,16 @@ for o in [o for o in sc.objects if o.type == 'MESH' and not o.hide_render]:
             continue
         p.inputs["Roughness"].default_value = max(0.6, p.inputs["Roughness"].default_value); p.inputs["Specular IOR Level"].default_value = 0.25
         if o.get('glow'):
-            if m.name + '_g' not in bpy.data.materials:
-                gmat = m.copy(); gmat.name = m.name + '_g'; gp = gmat.node_tree.nodes.get("Principled BSDF")
+            tint = tuple(o['tint']) if o.get('tint') else None
+            key = m.name + '_g' + ('' if tint is None else '_%.2f_%.2f_%.2f' % tint)
+            if key not in bpy.data.materials:
+                gmat = m.copy(); gmat.name = key; gp = gmat.node_tree.nodes.get("Principled BSDF")
+                if tint is not None:
+                    for l in list(gmat.node_tree.links):
+                        if l.to_socket == gp.inputs["Base Color"]: gmat.node_tree.links.remove(l)
+                    gp.inputs["Base Color"].default_value = (*tint, 1)
                 gp.inputs["Emission Color"].default_value = gp.inputs["Base Color"].default_value; gp.inputs["Emission Strength"].default_value = o['glow']
-            o.material_slots[i].link = 'OBJECT'; o.material_slots[i].material = bpy.data.materials[m.name + '_g']
+            o.material_slots[i].link = 'OBJECT'; o.material_slots[i].material = bpy.data.materials[key]
             continue
         for key, k in emis.items():
             if key.lower() in m.name.lower():
