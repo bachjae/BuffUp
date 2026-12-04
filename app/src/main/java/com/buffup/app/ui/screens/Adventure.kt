@@ -154,7 +154,7 @@ private fun StageNode(
     val tile = if (stage.isBoss) 92.dp else 76.dp
     Box(
         Modifier.fillMaxWidth().height(136.dp).drawBehind {
-            drawRect(Brush.verticalGradient(listOf(ground, lerp(ground, Palette.Ink, 0.12f))))
+            drawRect(ground)
             // Tufts of grass, pebbles and shadows scattered the same way every time.
             val rnd = Random(stage.id * 7919)
             repeat(14) {
