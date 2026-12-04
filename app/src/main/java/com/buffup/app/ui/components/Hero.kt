@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
@@ -13,6 +14,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -20,12 +23,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.buffup.app.R
 import com.buffup.app.game.HeroLook
 import com.buffup.app.ui.theme.Palette
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -64,6 +72,17 @@ private val BACKDROPS = mapOf(
     "zone_crypt" to Backdrop(Color(0xFF0D0B17), Color(0xFF2E2350), Color(0xFF2A2245), Color(0xFF1C1730), Color(0xFF130F21), 5, Color(0xFFE8E4F5)),
     "scene_town" to Backdrop(Color(0xFF152038), Color(0xFF3E4F7A), Color(0xFF23304C), Color(0xFF19233A), Color(0xFF121A2B), 6, Palette.Gold),
 )
+
+/** Rendered 3D backdrops (tools/art/blender/scene.py). The procedural drawing above is the fallback. */
+private val PAINTED = mapOf(
+    "zone_meadow" to R.drawable.bg_zone_meadow, "zone_cavern" to R.drawable.bg_zone_cavern,
+    "zone_mountain" to R.drawable.bg_zone_mountain, "zone_cliffs" to R.drawable.bg_zone_cliffs,
+    "zone_works" to R.drawable.bg_zone_works, "zone_crypt" to R.drawable.bg_zone_crypt,
+    "scene_town" to R.drawable.bg_scene_town,
+)
+
+/** Where the fight's ground point sits in a rendered backdrop, as a share of its height from the top. */
+private const val PAINTED_GROUND = 0.754f
 
 /** True when [art] names a scene backdrop. */
 fun hasBackdrop(art: String): Boolean = art in BACKDROPS
@@ -193,15 +212,32 @@ fun DrawScope.drawBackdrop(art: String) {
  */
 @Composable
 fun Scene(art: String, modifier: Modifier = Modifier, dim: Float = 0f, content: @Composable BoxScope.(ground: Dp) -> Unit) {
+    val res = LocalContext.current.resources
+    val painted = PAINTED[art]?.let { remember(it) { FrameCache.get(res, it) } }
     BoxWithConstraints(modifier.clipToBounds()) {
         Canvas(Modifier.matchParentSize()) {
-            drawBackdrop(art)
+            if (painted != null) drawPainted(painted, size.height * (1 - GROUND * 0.55f)) else drawBackdrop(art)
             if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
             // Fade the bottom into the app's background so the scene sits in the page.
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Palette.Bg.copy(alpha = 0.55f)), size.height * 0.9f, size.height))
         }
         content(maxHeight * GROUND * 0.55f)
     }
+}
+
+/** Draws [img] to cover the scene with its ground point on [footY], cropping the sides and sky. */
+private fun DrawScope.drawPainted(img: ImageBitmap, footY: Float) {
+    val iw = img.width.toFloat()
+    val ih = img.height.toFloat()
+    val g = PAINTED_GROUND * ih
+    val s = maxOf(size.width / iw, footY / g, (size.height - footY) / (ih - g))
+    val dw = iw * s
+    val left = (size.width - dw) / 2
+    val top = footY - g * s
+    drawImage(
+        img, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+        dstSize = IntSize(dw.roundToInt(), (ih * s).roundToInt()), filterQuality = FilterQuality.Medium,
+    )
 }
 
 /** The hero as currently dressed. */

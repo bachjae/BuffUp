@@ -60,7 +60,7 @@ private fun triggeredAt(key: Any, active: Boolean, now: Long): Long {
 }
 
 /** Decoded frames, shared by every actor on screen so a strip is read from disk once. */
-private object FrameCache {
+internal object FrameCache {
     private val cache = object : LruCache<Int, ImageBitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: Int, value: ImageBitmap) = value.width * value.height * 4
     }
