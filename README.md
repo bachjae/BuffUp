@@ -83,6 +83,10 @@ Some monsters also have traits:
 - **Daily reasons to show up**: a daily boss, three daily quests, a chest that grows with your
   streak, and a weekly activity chart
 - **The Gauntlet**: an endless run of monsters, each tougher than the last, with a record to beat
+- **Gym log**: sets of weight × reps, reps, time or distance for 60+ moves plus your own,
+  ticks with a rest timer, a draft that survives closing the app, past workouts you can fix,
+  personal records and a progress chart per lift. Logged sets count toward the daily goal,
+  your stats and the raid boss.
 - **Trophies** for lifetime milestones
 - **Four stats** (Strength, Legs, Core, Stamina) that level up with the matching exercise
 - **Hero customization**: body, skin, hair, outfits, headgear and weapons. Some are bought with
@@ -99,8 +103,11 @@ Video is analysed on the phone and never recorded or uploaded.
 
 [ML Kit Pose Detection](https://developers.google.com/ml-kit/vision/pose-detection) gives body
 landmarks for each camera frame. `RepCounter` turns them into one "depth" number per exercise
-(0 = rest, 1 = full rep) and counts a rep when depth rises past 0.7 and returns below 0.3; the gap
-between the two thresholds prevents double counts.
+(0 = rest, 1 = full rep) and counts a rep when depth rises past an enter line and returns below
+an exit line; the gap between the two prevents double counts. Depth is measured from where you
+actually rest, and if you keep stopping just short of the enter line in a steady rhythm the line
+moves down to meet you (within a floor), so a camera angle or a shorter range doesn't eat reps.
+A missed or phantom rep is one tap on **+** or **-** during a fight.
 
 | Exercise | Depth signal | Best camera position |
 | --- | --- | --- |
