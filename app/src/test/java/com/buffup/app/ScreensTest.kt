@@ -51,7 +51,6 @@ import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.MonsterActor
 import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.screens.BattleHud
-import com.buffup.app.ui.screens.CameraProblem
 import com.buffup.app.ui.screens.FitnessTestHud
 import com.buffup.app.ui.screens.GameActions
 import com.buffup.app.ui.screens.GauntletDialog
@@ -310,8 +309,7 @@ abstract class ScreensBase(private val dir: String) {
 
     @Test fun battleNoCamera() = shot("battle_no_camera") {
         Box(Modifier.fillMaxSize().background(Color.Black))
-        BattleHud(save.first.look, fighting(), Exercise.SQUAT, 0f, false, {}, {}, {}, {}, {})
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CameraProblem(Modifier.padding(24.dp)) }
+        BattleHud(save.first.look, fighting(), Exercise.SQUAT, 0f, false, {}, {}, {}, {}, {}, noCamera = true)
     }
     @Test fun battleDodge() = battle("battle_dodge", dodging())
     @Test fun battleGuard() = battle("battle_guard", guarded())

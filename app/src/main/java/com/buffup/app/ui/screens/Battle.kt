@@ -231,8 +231,8 @@ private fun Battle(
             onAddRep = controller::addRep,
             onRemoveRep = controller::removeRep,
             pinned = controller.pinned,
+            noCamera = cameraFailed,
         )
-        if (cameraFailed) CameraProblem(Modifier.align(Alignment.Center).padding(24.dp))
     }
 }
 
@@ -267,6 +267,8 @@ fun BattleHud(
     onRemoveRep: () -> Unit = {},
     /** True when the move is held by hand; otherwise the camera detects it. */
     pinned: Boolean = false,
+    /** True when no camera opened, so the player is told why the picture is black. */
+    noCamera: Boolean = false,
 ) {
     val training = state.config.training
 
@@ -310,7 +312,9 @@ fun BattleHud(
                 if (!training && (tracking || state.phase != BattlePhase.FIGHT)) {
                     Arena(look, state, Modifier.align(Alignment.BottomCenter).padding(end = 34.dp))
                 }
-                if (state.phase == BattlePhase.FIGHT && !tracking) {
+                if (state.phase == BattlePhase.FIGHT && noCamera) {
+                    CameraProblem(Modifier.align(Alignment.Center).padding(end = 34.dp))
+                } else if (state.phase == BattlePhase.FIGHT && !tracking) {
                     Panel(Modifier.align(Alignment.Center).padding(end = 34.dp), border = Palette.Gold, padding = 10.dp) {
                         Label("CAN'T SEE YOU", pixel(22.sp, Palette.Gold), Modifier.align(Alignment.CenterHorizontally), maxLines = 1, outline = Palette.Ink)
                         BodyText(exercise.cameraTip, color = Palette.Text, align = TextAlign.Center)

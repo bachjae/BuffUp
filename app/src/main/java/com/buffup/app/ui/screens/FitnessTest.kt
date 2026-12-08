@@ -147,7 +147,7 @@ fun FitnessTestScreen(
                 test = test,
                 results = results,
                 depth = depth,
-                tracking = now - trackedAt < 800,
+                tracking = now - trackedAt < 800 || cameraFailed,
                 onStart = { test = test.started() },
                 onSkip = { goTo(index + 1) },
                 onRedo = { goTo(index) },
