@@ -2,6 +2,8 @@ package com.buffup.app.ui.screens
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import com.buffup.app.ui.components.GroundShadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -289,6 +291,10 @@ fun BattleHud(
                     }
                     ShiftAlert(state, Modifier)
                 }
+                // The fight itself: the hero and the monster trade blows above the player's reps.
+                if (!training && (tracking || state.phase != BattlePhase.FIGHT)) {
+                    Arena(look, state, Modifier.align(Alignment.BottomCenter).padding(end = 34.dp))
+                }
                 if (state.phase == BattlePhase.FIGHT && !tracking) {
                     Panel(Modifier.align(Alignment.Center).padding(end = 34.dp), border = Palette.Gold, padding = 10.dp) {
                         Label("CAN'T SEE YOU", pixel(22.sp, Palette.Gold), Modifier.align(Alignment.CenterHorizontally), maxLines = 1, outline = Palette.Ink)
@@ -324,16 +330,7 @@ fun BattleHud(
                     PixelButton("FINISH TRAINING", onEnd, Modifier.fillMaxWidth(), height = 44.dp, fontSize = 18)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        HeroActor(
-                            look, Modifier.size(52.dp),
-                            attackKey = state.lastHit?.seq ?: 0,
-                            hurtKey = state.monsterAttacks,
-                            mood = when (state.phase) {
-                                BattlePhase.WON -> Mood.CHEER
-                                BattlePhase.LOST -> Mood.DOWN
-                                else -> Mood.IDLE
-                            },
-                        )
+                        Sprite("ic_heart", Modifier.size(30.dp))
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             StatBar(state.heroHpFraction, if (state.heroHpFraction < 0.3f) Palette.Red else Palette.Lime, Modifier.fillMaxWidth(), height = 22.dp) {
@@ -672,6 +669,50 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
                     state.enraged -> Tag("ENRAGED", Palette.Red)
                     state.shiftInSeconds != null -> state.shiftInSeconds?.let { Tag("SHIFTS IN $it", if (it <= 5) Palette.Orange else Palette.Purple) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The hero and the monster facing off at the foot of the camera view, big enough to see the
+ * hits land: the hero swings on each rep, the monster lunges when it attacks, and both react.
+ * The floor fades in so the player's own body stays visible behind it.
+ */
+@Composable
+private fun Arena(look: HeroLook, state: BattleState, modifier: Modifier) {
+    val hitsBefore = remember(state.wave) { state.lastHit?.seq ?: 0 }
+    val attacksBefore = remember(state.wave) { state.monsterAttacks + state.wardBlocks }
+    val boss = state.monster.boss
+    Box(
+        modifier.fillMaxWidth().height(if (boss) 124.dp else 112.dp)
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.Ink.copy(alpha = 0.6f)))),
+    ) {
+        Box(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 6.dp), Alignment.BottomCenter) {
+            GroundShadow(Modifier.size(width = 64.dp, height = 12.dp).offset(y = 4.dp))
+            HeroActor(
+                look, Modifier.size(100.dp),
+                attackKey = state.lastHit?.seq ?: 0,
+                hurtKey = state.monsterAttacks,
+                mood = when (state.phase) {
+                    BattlePhase.WON -> Mood.CHEER
+                    BattlePhase.LOST -> Mood.DOWN
+                    else -> Mood.IDLE
+                },
+            )
+        }
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 6.dp), Alignment.BottomCenter) {
+            val size = if (boss) 118.dp else 104.dp
+            GroundShadow(Modifier.size(width = size * 0.6f, height = 12.dp).offset(y = 4.dp))
+            // Keyed by wave so a new monster starts fresh instead of inheriting a death pose.
+            key(state.wave) {
+                MonsterActor(
+                    state.monster.art, Modifier.size(size),
+                    flying = state.type == MonsterType.FLYING,
+                    hitKey = (state.lastHit?.seq ?: 0) - hitsBefore,
+                    attackKey = state.monsterAttacks + state.wardBlocks - attacksBefore,
+                    dead = state.phase == BattlePhase.WON,
+                )
             }
         }
     }
