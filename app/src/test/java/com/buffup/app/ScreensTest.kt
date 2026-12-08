@@ -55,6 +55,7 @@ import com.buffup.app.ui.screens.GauntletDialog
 import com.buffup.app.ui.screens.LogSummaryDialog
 import com.buffup.app.ui.screens.LootDialog
 import com.buffup.app.ui.screens.LogWorkoutScreen
+import com.buffup.app.ui.screens.freshEntry
 import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
 import com.buffup.app.ui.screens.ResultScreen
@@ -170,9 +171,8 @@ abstract class ScreensBase(private val dir: String) {
     }
     @Test fun logWorkoutTicked() {
         compose.mainClock.autoAdvance = false
-        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
-        compose.mainClock.advanceTimeBy(500)
-        tap("Bench press")
+        val drafted = lifted.first.copy(draftLog = listOf(freshEntry(lifted.first, Lift.BENCH, null)))
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(drafted, {}, { null }) } } }
         compose.mainClock.advanceTimeBy(500)
         compose.onAllNodesWithContentDescription("Mark set 1 done").onFirst().performClick()
         compose.mainClock.advanceTimeBy(500)
