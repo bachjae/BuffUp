@@ -3,6 +3,7 @@ package com.buffup.app.pose
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.hypot
+import kotlin.math.sqrt
 
 enum class Joint {
     NOSE,
@@ -10,8 +11,11 @@ enum class Joint {
     L_HIP, R_HIP, L_KNEE, R_KNEE, L_ANKLE, R_ANKLE,
 }
 
-/** A landmark in image space: x and y are 0..1 of the upright frame, y grows downward. */
-data class Pt(val x: Float, val y: Float, val conf: Float = 1f)
+/**
+ * A landmark in image space: x and y are 0..1 of the upright frame, y grows downward. [z] is
+ * depth toward the camera on the same scale as x, when the detector gives one.
+ */
+data class Pt(val x: Float, val y: Float, val conf: Float = 1f, val z: Float? = null)
 
 /** One detected body. [aspect] is frame width / height, used to keep angles true. */
 class PoseFrame(val pts: Map<Joint, Pt>, val aspect: Float = 0.75f) {
@@ -43,6 +47,22 @@ internal object PoseMath {
         val n = hypot(v1x, v1y) * hypot(v2x, v2y)
         if (n < 1e-6f) return 180f
         val cos = ((v1x * v2x + v1y * v2y) / n).coerceIn(-1f, 1f)
+        return Math.toDegrees(acos(cos).toDouble()).toFloat()
+    }
+
+    /**
+     * Interior angle at [b] in degrees using depth too, so a bend pointed at the camera still
+     * reads as a bend. Falls back to the flat angle when any point lacks depth.
+     */
+    fun angle3(a: Pt, b: Pt, c: Pt, aspect: Float): Float {
+        val az = a.z ?: return angle(a, b, c, aspect)
+        val bz = b.z ?: return angle(a, b, c, aspect)
+        val cz = c.z ?: return angle(a, b, c, aspect)
+        val v1x = (a.x - b.x) * aspect; val v1y = a.y - b.y; val v1z = (az - bz) * aspect
+        val v2x = (c.x - b.x) * aspect; val v2y = c.y - b.y; val v2z = (cz - bz) * aspect
+        val n = sqrt(v1x * v1x + v1y * v1y + v1z * v1z) * sqrt(v2x * v2x + v2y * v2y + v2z * v2z)
+        if (n < 1e-6f) return 180f
+        val cos = ((v1x * v2x + v1y * v2y + v1z * v2z) / n).coerceIn(-1f, 1f)
         return Math.toDegrees(acos(cos).toDouble()).toFloat()
     }
 

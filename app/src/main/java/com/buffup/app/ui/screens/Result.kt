@@ -30,19 +30,18 @@ import androidx.compose.ui.unit.sp
 import com.buffup.app.game.Exercise
 import com.buffup.app.game.GameData
 import com.buffup.app.game.GameSave
-import com.buffup.app.game.HeroLook
 import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
 import com.buffup.app.game.RewardSummary
 import com.buffup.app.game.Slot
 import com.buffup.app.game.Stage
-import com.buffup.app.ui.components.Mood
-import com.buffup.app.ui.components.MonsterActor
-import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.GroundShadow
+import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.HeroSprite
 import com.buffup.app.ui.components.Label
+import com.buffup.app.ui.components.MonsterActor
+import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.components.Panel
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Scene
@@ -68,32 +67,46 @@ fun ResultScreen(
     val result = summary.result
     val stage = result.stage
     val training = stage == null
+    val gauntlet = stage?.isGauntlet == true
     val won = result.won
+    // A gauntlet always ends with the hero down, but a run is something to be proud of.
+    val happy = won || gauntlet
     val totalReps = result.reps.values.sum()
-    val zone = GameData.zones[(stage?.zone ?: 1) - 1]
+    val zone = GameData.zone(stage?.zone ?: 1)
+    // The monster that was standing at the end: the one that won, or the last one beaten.
+    val foe = stage?.waves?.getOrNull(result.kills.coerceAtMost(stage.waves.lastIndex))?.mob
 
     Column(Modifier.fillMaxSize()) {
         // ---- The outcome, staged in the zone it happened in ----
-        Scene(zone.art, Modifier.fillMaxWidth().height(300.dp), dim = if (won) 0f else 0.45f) { ground ->
-            if (won) Sunburst(Color.White.copy(alpha = 0.16f), Modifier.matchParentSize())
+        Scene(zone.art, Modifier.fillMaxWidth().height(250.dp), dim = if (happy) 0f else 0.45f) { ground ->
+            if (happy) Sunburst(Color.White.copy(alpha = 0.16f), Modifier.matchParentSize())
             Column(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 10.dp),
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, start = 12.dp, end = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Label(
-                    when { training -> "TRAINING DONE"; won -> "VICTORY!"; else -> "DEFEATED" },
-                    pixel(44.sp, if (won) Palette.Gold else Palette.Red), outline = Palette.Ink,
+                    when { training -> "TRAINING DONE"; gauntlet -> "RUN OVER"; won -> "VICTORY!"; else -> "DEFEATED" },
+                    pixel(40.sp, if (happy) Palette.Gold else Palette.Red), maxLines = 1, outline = Palette.Ink,
                 )
-                if (!training && won && !stage!!.isDaily) Stars(summary.stars, size = 40.dp)
+                when {
+                    gauntlet -> Label(
+                        "${result.kills} MONSTERS DOWN" + if (summary.newRecord) "  ·  NEW BEST!" else "  ·  BEST ${save.bestGauntlet}",
+                        pixel(16.sp, if (summary.newRecord) Palette.Lime else Palette.Text), maxLines = 1, outline = Palette.Ink,
+                    )
+                    !training && won && stage.isStory -> Stars(summary.stars, size = 34.dp)
+                    !training && !won -> Label(
+                        "${result.kills} OF ${result.waves} MONSTERS DOWN", pixel(15.sp), maxLines = 1, outline = Palette.Ink,
+                    )
+                }
             }
             Box(Modifier.align(BiasAlignment(if (training) 0f else -0.55f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
-                GroundShadow(Modifier.size(width = 76.dp, height = 12.dp).offset(y = 3.dp))
-                HeroActor(save.look, Modifier.size(128.dp), mood = if (won) Mood.CHEER else Mood.DOWN)
+                GroundShadow(Modifier.size(width = 68.dp, height = 12.dp).offset(y = 3.dp))
+                HeroActor(save.look, Modifier.size(108.dp), mood = if (won) Mood.CHEER else Mood.DOWN)
             }
-            if (stage != null) {
+            if (foe != null) {
                 Box(Modifier.align(BiasAlignment(0.6f, 1f)).padding(bottom = ground), Alignment.BottomCenter) {
-                    GroundShadow(Modifier.size(width = 70.dp, height = 12.dp).offset(y = 3.dp))
-                    MonsterActor(stage.monster.art, Modifier.size(108.dp), flying = stage.monster.type == MonsterType.FLYING, dead = won)
+                    GroundShadow(Modifier.size(width = 64.dp, height = 12.dp).offset(y = 3.dp))
+                    MonsterActor(foe.art, Modifier.size(96.dp), flying = foe.type == MonsterType.FLYING, dead = won)
                 }
             }
         }
@@ -102,10 +115,10 @@ fun ResultScreen(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (!won) {
+            if (!happy && foe != null) {
                 BodyText(
-                    "${stage?.monster?.name} wins this round. You keep the XP from every rep, so you come back stronger. " +
-                        "Tip: it is weak to ${stage?.monster?.weakness?.label?.lowercase()}.",
+                    "${foe.name} wins this round. You keep the XP from every rep, and the next attempt is eased off a little. " +
+                        "Tip: it is weak to ${foe.weakness.label.lowercase()}.",
                     Modifier.fillMaxWidth(), color = Palette.Text, align = TextAlign.Center,
                 )
             }
@@ -113,19 +126,19 @@ fun ResultScreen(
             summary.newItems.forEach { item ->
                 Panel(Modifier.fillMaxWidth(), border = Palette.Gold, padding = 8.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(76.dp).pixelBox(Palette.Purple, bevel = false).padding(3.dp).clipToBounds(), Alignment.Center) {
+                        Box(Modifier.size(72.dp).pixelBox(Palette.Purple, bevel = false).padding(3.dp).clipToBounds(), Alignment.Center) {
                             Sunburst(Color.White.copy(alpha = 0.25f), Modifier.matchParentSize())
                             val preview = when (item.slot) {
                                 Slot.OUTFIT -> save.look.copy(outfit = item.index)
                                 Slot.ACCESSORY -> save.look.copy(accessory = item.index)
                                 Slot.WEAPON -> save.look.copy(weapon = item.index)
                             }
-                            HeroSprite(preview, Modifier.size(64.dp))
+                            HeroSprite(preview, Modifier.size(60.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Label("NEW ${item.slot.label.uppercase()}!", pixel(13.sp, Palette.Gold), outline = Palette.Ink)
-                            Label(item.name, pixel(20.sp), outline = Palette.Ink)
+                            Label("NEW ${item.slot.label.uppercase()}!", pixel(13.sp, Palette.Gold), maxLines = 1, outline = Palette.Ink)
+                            Label(item.name, pixel(20.sp), maxLines = 1, outline = Palette.Ink)
                             BodyText(item.perk ?: "Put it on in Hero → Customize.", size = 12)
                         }
                     }
@@ -135,8 +148,9 @@ fun ResultScreen(
             Panel(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Reward("ic_bolt", "+${summary.xpGained}", "XP", Palette.Cyan)
-                    Reward("ic_coin", "+${summary.goldGained}", if (summary.firstClear && stage?.isDaily == false) "GOLD x2" else "GOLD", Palette.Gold)
+                    Reward("ic_coin", "+${summary.goldGained}", if (summary.firstClear && stage?.isStory == true) "GOLD x2" else "GOLD", Palette.Gold)
                     Reward("ic_flame", "${result.bestCombo}x", "BEST COMBO", Palette.Orange)
+                    Reward("ic_clock", clock(result.durationMs), "TIME", Palette.Text)
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -147,8 +161,8 @@ fun ResultScreen(
                 if (summary.levelAfter > summary.levelBefore) {
                     Spacer(Modifier.height(8.dp))
                     Label(
-                        "LEVEL UP!  Max HP +${15 * (summary.levelAfter - summary.levelBefore)}",
-                        pixel(18.sp, Palette.Lime), outline = Palette.Ink,
+                        "LEVEL UP!  Max HP +${Progression.HP_PER_LEVEL * (summary.levelAfter - summary.levelBefore)}",
+                        pixel(18.sp, Palette.Lime), maxLines = 1, outline = Palette.Ink,
                     )
                 }
             }
@@ -158,39 +172,51 @@ fun ResultScreen(
                     listOfNotNull(
                         "$totalReps REPS",
                         "${result.perfects} PERFECT".takeIf { result.perfects > 0 },
-                        "${result.powerStrikes} POWER".takeIf { result.powerStrikes > 0 },
+                        "${result.powerStrikes} SKILLS".takeIf { result.powerStrikes > 0 },
                     ).joinToString("  ·  "),
-                    pixel(17.sp), outline = Palette.Ink,
+                    pixel(17.sp), maxLines = 1, outline = Palette.Ink,
                 )
                 Exercise.entries.filter { (result.reps[it] ?: 0) > 0 }.forEach { ex ->
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Sprite(ex.art, Modifier.size(28.dp), frame = 1, tint = ex.color)
-                        Label("  ${result.reps[ex]} ${ex.label.lowercase()}", pixel(15.sp), Modifier.weight(1f), outline = Palette.Ink)
+                        Label("  ${result.reps[ex]} ${ex.label.lowercase()}", pixel(15.sp), Modifier.weight(1f), maxLines = 1, outline = Palette.Ink)
                         summary.statLevelUps.firstOrNull { it.first == ex }?.let { Tag("${ex.stat.uppercase()} LV ${it.second}", ex.color) }
                     }
                 }
                 if (totalReps == 0) BodyText("No reps counted. Check that your whole body is in frame.")
+                if (training && totalReps > 0) BodyText("Practice pays a fraction of battle XP. Fight monsters to grow your stats.", Modifier.padding(top = 6.dp), size = 12)
+            }
+
+            if (summary.ratingAfter != summary.ratingBefore) {
+                val up = summary.ratingAfter > summary.ratingBefore
+                Notice(
+                    if (up) "ic_up" else "ic_down",
+                    if (up) "CHALLENGE UP" else "CHALLENGE EASED",
+                    if (up) "That looked comfortable. The next monsters are a little tougher."
+                    else "The next monsters are a little weaker, to match how that went.",
+                    if (up) Palette.Lime else Palette.Cyan,
+                )
+            }
+
+            summary.newTrophies.forEach { trophy ->
+                Notice("ic_trophy", "TROPHY: ${trophy.title.uppercase()}", "${trophy.description}. Claim ${trophy.rewardGold} gold from Trophies on the home screen.", Palette.Gold)
             }
 
             if (summary.streakExtended) {
-                Panel(Modifier.fillMaxWidth(), border = Palette.Orange, padding = 10.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Sprite("ic_flame", Modifier.size(32.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Label("${summary.streak} DAY STREAK", pixel(18.sp, Palette.Orange), outline = Palette.Ink)
-                            BodyText(if (summary.streak == 1) "Come back tomorrow to keep it going." else "You showed up again. Keep it burning.", size = 13)
-                        }
-                    }
-                }
+                Notice(
+                    "ic_flame", "${summary.streak} DAY STREAK",
+                    if (summary.streak == 1) "Come back tomorrow to keep it going." else "You showed up again. Tomorrow's chest just got richer.",
+                    Palette.Orange,
+                )
             }
         }
 
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 8.dp)) {
             when {
                 training -> PixelButton("TRAIN AGAIN", onRetry, Modifier.fillMaxWidth(), height = 54.dp)
-                won && nextStage != null -> PixelButton("NEXT: ${nextStage.monster.name.uppercase()}", onNext, Modifier.fillMaxWidth(), icon = "ic_sword", height = 54.dp)
+                gauntlet -> PixelButton("RUN AGAIN", onRetry, Modifier.fillMaxWidth(), color = Palette.Purple, icon = "ic_sword", height = 54.dp)
+                won && nextStage != null -> PixelButton("NEXT: ${nextStage.mob.name.uppercase()}", onNext, Modifier.fillMaxWidth(), icon = "ic_sword", height = 54.dp)
                 !won -> PixelButton("TRY AGAIN", onRetry, Modifier.fillMaxWidth(), icon = "ic_sword", height = 54.dp)
             }
             Spacer(Modifier.height(8.dp))
@@ -199,11 +225,28 @@ fun ResultScreen(
     }
 }
 
+private fun clock(ms: Long): String = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
+
+/** A one-line piece of news with an icon: a streak, a trophy, a change in difficulty. */
+@Composable
+private fun Notice(icon: String, title: String, text: String, color: Color) {
+    Panel(Modifier.fillMaxWidth(), border = color, padding = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Sprite(icon, Modifier.size(30.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Label(title, pixel(17.sp, color), maxLines = 1, outline = Palette.Ink)
+                BodyText(text, size = 13)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Reward(icon: String, value: String, label: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Sprite(icon, Modifier.size(28.dp))
-        Label(value, pixel(22.sp, color), outline = Palette.Ink)
-        Label(label, pixel(11.sp, Palette.TextDim))
+        Sprite(icon, Modifier.size(26.dp))
+        Label(value, pixel(20.sp, color), maxLines = 1, outline = Palette.Ink)
+        Label(label, pixel(11.sp, Palette.TextDim), maxLines = 1)
     }
 }
