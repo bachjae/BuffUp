@@ -83,7 +83,7 @@ Some monsters also have traits:
 - **Daily reasons to show up**: a daily boss, three daily quests, a chest that grows with your
   streak, and a weekly activity chart
 - **The Gauntlet**: an endless run of monsters, each tougher than the last, with a record to beat
-- **Gym log**: sets of weight × reps, reps, time or distance for 60+ moves plus your own,
+- **Gym log**: sets of weight × reps, reps, time or distance for 70+ moves plus your own,
   ticks with a rest timer, a draft that survives closing the app, past workouts you can fix,
   personal records and a progress chart per lift. Logged sets count toward the daily goal,
   your stats and the raid boss.
