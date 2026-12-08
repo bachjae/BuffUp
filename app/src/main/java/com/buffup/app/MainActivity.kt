@@ -60,10 +60,17 @@ private sealed interface Overlay {
     data object Log : Overlay
 }
 
+private val OverlaySaver = androidx.compose.runtime.saveable.Saver<Overlay?, String>(
+    save = { o -> when (o) { Overlay.Log -> "log"; Overlay.FitnessTest -> "fitness"; else -> "" } },
+    restore = { s -> when (s) { "log" -> Overlay.Log; "fitness" -> Overlay.FitnessTest; else -> null } },
+)
+
 @Composable
 private fun App(vm: GameViewModel) {
     val save by vm.save.collectAsStateWithLifecycle()
-    var overlay by remember { mutableStateOf<Overlay?>(null) }
+    // The workout log and the fitness test come back if Android stops the app in the background
+    // (the log's sets are kept in the save as they are entered). A fight starts over from Home.
+    var overlay by rememberSaveable(stateSaver = OverlaySaver) { mutableStateOf<Overlay?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var attempts by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
