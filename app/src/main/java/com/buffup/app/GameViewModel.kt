@@ -78,7 +78,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (fitness != null) named.calibrated(fitness) else named
     }
 
-    fun setFitness(measured: Map<Exercise, Int>) = update { it.calibrated(measured) }
+    fun setFitness(measured: Map<Exercise, Int>, enter: Map<Exercise, Float> = emptyMap()) =
+        update { it.calibrated(measured).let { s -> s.copy(repEnter = s.repEnter + enter) } }
 
     fun nudgeDifficulty(harder: Boolean) = update { it.nudged(harder) }
 
@@ -134,7 +135,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun applyResult(result: BattleResult): RewardSummary? {
         val current = _save.value ?: return null
         val (next, summary) = Progression.applyResult(current, result, today())
-        update { next }
+        update { next.copy(repEnter = next.repEnter + result.repEnter) }
         return summary
     }
 }

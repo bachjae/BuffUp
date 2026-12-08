@@ -85,8 +85,8 @@ fun BattleScreen(
     onFrontCamera: (Boolean) -> Unit,
     onFinished: (BattleResult, Exercise) -> Unit,
 ) {
-    val controller = remember(sessionKey) { BattleController(BattleConfig.from(save, stage), startExercise, save.autoMove) }
-    CameraGate(onBack = { onFinished(controller.state.ended().toResult(), controller.exercise) }) {
+    val controller = remember(sessionKey) { BattleController(BattleConfig.from(save, stage), startExercise, save.autoMove, save.repEnter) }
+    CameraGate(onBack = { onFinished(controller.result(controller.state.ended()), controller.exercise) }) {
         Battle(save, controller, onFrontCamera, onFinished)
     }
 }
@@ -206,7 +206,7 @@ private fun Battle(
                 }
             )
             delay(1600)
-            onFinished(state.toResult(), controller.exercise)
+            onFinished(controller.result(state), controller.exercise)
         }
     }
 

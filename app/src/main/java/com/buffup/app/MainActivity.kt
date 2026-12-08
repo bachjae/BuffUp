@@ -168,11 +168,12 @@ private fun App(vm: GameViewModel) {
             Overlay.FitnessTest -> FitnessTestScreen(
                 frontCamera = current.frontCamera,
                 voiceEnabled = current.voiceEnabled,
-                onDone = {
-                    vm.setFitness(it)
+                onDone = { measured, enter ->
+                    vm.setFitness(measured, enter)
                     overlay = null
                 },
                 onCancel = { overlay = null },
+                enter = current.repEnter,
             )
         }
     }

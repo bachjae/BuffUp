@@ -31,7 +31,7 @@ class PoseAnalyzer(private val onPose: (PoseFrame?) -> Unit) : ImageAnalysis.Ana
                 val pts = HashMap<Joint, Pt>()
                 for ((joint, type) in LANDMARKS) {
                     val lm = pose.getPoseLandmark(type) ?: continue
-                    pts[joint] = Pt(lm.position.x / w, lm.position.y / h, lm.inFrameLikelihood)
+                    pts[joint] = Pt(lm.position.x / w, lm.position.y / h, lm.inFrameLikelihood, lm.position3D.z / w)
                 }
                 onPose(if (pts.isEmpty()) null else PoseFrame(pts, w / h))
             }
