@@ -456,10 +456,12 @@ private fun LiftChartDialog(save: GameSave, lift: LogEntry, onDismiss: () -> Uni
                 } else {
                     val lo = values.min()
                     val hi = values.max()
+                    // Runs keep a decimal (2.5 mi); weights, reps and seconds read as whole numbers.
+                    val num = { v: Float -> if (lift.kind == LiftKind.CARDIO) Gym.weightText((v * 10).roundToInt() / 10f, false) else "${v.roundToInt()}" }
                     Row {
                         Column(Modifier.height(160.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Label(Gym.weightText(hi.roundToInt().toFloat(), false), body(10.sp), maxLines = 1)
-                            Label(Gym.weightText(lo.roundToInt().toFloat(), false), body(10.sp), maxLines = 1)
+                            Label(num(hi), body(10.sp), maxLines = 1)
+                            Label(num(lo), body(10.sp), maxLines = 1)
                         }
                         Spacer(Modifier.width(6.dp))
                         LineChart(values, lift.stat.color, Modifier.weight(1f).height(160.dp))
@@ -467,7 +469,7 @@ private fun LiftChartDialog(save: GameSave, lift: LogEntry, onDismiss: () -> Uni
                     val first = points.first().first
                     BodyText(
                         "${values.size} sessions over ${points.last().first - first + 1} days. " +
-                            "Change: ${if (values.last() >= values.first()) "+" else ""}${Gym.weightText((values.last() - values.first()).roundToInt().toFloat(), false)}",
+                            "Change: ${if (values.last() >= values.first()) "+" else ""}${num(values.last() - values.first())}",
                         Modifier.padding(top = 8.dp), size = 12,
                     )
                 }

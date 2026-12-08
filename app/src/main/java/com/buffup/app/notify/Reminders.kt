@@ -114,10 +114,10 @@ object Reminders {
         val sets = save.setsOn(today)
         return RemoteViews(context.packageName, R.layout.widget_streak).apply {
             setTextViewText(R.id.widget_streak, "$streak")
-            setTextViewText(R.id.widget_streak_label, if (streak == 1) "day streak" else "day streak")
+            setTextViewText(R.id.widget_streak_label, "day streak")
             setTextViewText(
                 R.id.widget_goal,
-                if (done) "Goal done. Loot waiting." else "%.0f of %d sets today".format(sets.toDouble(), save.goalSets),
+                if (done) "Goal done. Loot waiting." else "${sets.toInt()} of ${save.goalSets} sets today",
             )
             setProgressBar(R.id.widget_progress, 100, (save.goalProgress(today) * 100).toInt(), false)
             setTextViewText(R.id.widget_raid, "${raidBoss(today).name}: ${(100 - save.raidProgress(today) * 100).toInt()}% HP")
