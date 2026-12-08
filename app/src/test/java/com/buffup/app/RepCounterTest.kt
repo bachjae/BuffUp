@@ -249,4 +249,40 @@ class RepCounterTest {
         assertEquals(2, d.feed(2, { t -> jack(t) }, clock))
         assertEquals(Exercise.JACK, d.current)
     }
+
+    // ---- Second overhaul -------------------------------------------------------------------
+
+    /** A front-view squat where the arms swing out to shoulder height on the way down. */
+    private fun squatArmsOut(t: Float): PoseFrame {
+        val base = squat(t)
+        val shoulderY = lerp(0.25f, 0.42f, t)
+        val a = Math.toRadians(lerp(15f, 95f, t).toDouble())
+        fun wrist(sx: Float, dir: Float) = Pt(sx + dir * 0.22f * sin(a).toFloat(), shoulderY + 0.22f * cos(a).toFloat())
+        return PoseFrame(base.pts + mapOf(L_WRIST to wrist(0.45f, -1f), R_WRIST to wrist(0.55f, 1f)), 1f)
+    }
+
+    @Test fun armSwingsDuringSquatsNeverTeachOrCountJacks() {
+        val d = ExerciseDetector(Exercise.SQUAT)
+        val clock = longArrayOf(0L)
+        assertEquals(8, d.feed(8, ::squatArmsOut, clock))
+        assertEquals(Exercise.SQUAT, d.current)
+        assertEquals("the jack line stays where it was", RepCounter.ENTER, d.learned().getValue(Exercise.JACK), 0f)
+    }
+
+    @Test fun aRepHalfDoneBeforeLeavingTheFrameDoesNotCountOnReturn() {
+        val c = RepCounter(Exercise.SQUAT)
+        var now = 0L
+        var count = 0
+        fun feed(f: PoseFrame?) { if (c.update(f, now).repCompleted) count++; now += 33 }
+        repeat(10) { feed(squat(0f)) }
+        repeat(15) { feed(squat(it / 14f)) } // all the way down...
+        repeat(60) { feed(null) } // ...then two seconds out of view
+        repeat(20) { feed(squat(0f)) }
+        assertEquals(0, count)
+        // A whole rep after coming back still counts.
+        repeat(15) { feed(squat(it / 14f)) }
+        repeat(15) { feed(squat(1f - it / 14f)) }
+        repeat(6) { feed(squat(0f)) }
+        assertEquals(1, count)
+    }
 }

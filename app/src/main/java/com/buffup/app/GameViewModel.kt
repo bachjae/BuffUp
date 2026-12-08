@@ -10,6 +10,7 @@ import com.buffup.app.game.Daily.claimRaid
 import com.buffup.app.game.Daily.loot
 import com.buffup.app.game.Daily.lootReady
 import com.buffup.app.game.Daily.raidReady
+import com.buffup.app.game.Daily.withGoal
 import com.buffup.app.game.CustomLift
 import com.buffup.app.game.Gym
 import com.buffup.app.game.LogEntry
@@ -106,7 +107,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claimRaid() = update { if (it.raidReady(today())) it.claimRaid(today()) else it }
 
-    fun setGoal(sets: Int) = update { it.copy(goalSets = sets.coerceIn(Daily.GOAL_OPTIONS.min(), Daily.GOAL_OPTIONS.max())) }
+    fun setGoal(sets: Int) = update { it.rolledToDay(today()).withGoal(sets, today()) }
 
     fun setUnits(kg: Boolean) = update { it.copy(useKg = kg) }
 

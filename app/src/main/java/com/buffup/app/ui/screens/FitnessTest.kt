@@ -98,7 +98,8 @@ fun FitnessTestScreen(
             if (i < TEST_ORDER.size) {
                 test = FitnessTest(TEST_ORDER[i])
                 learned = learned + (counter.exercise to counter.enter)
-                counter = RepCounter(TEST_ORDER[i], enter[TEST_ORDER[i]] ?: RepCounter.ENTER)
+                // A redo starts from the depth this move has already learned.
+                counter = RepCounter(TEST_ORDER[i], learned[TEST_ORDER[i]] ?: RepCounter.ENTER)
                 depth = 0f
             }
         }

@@ -249,19 +249,28 @@ object Gym {
     /** The best set of a move on each day it was logged, oldest first, for the progress chart. */
     fun GameSave.trend(lift: Lift): List<Pair<Long, Float>> = trend(lift.name)
 
-    fun GameSave.trend(key: String): List<Pair<Long, Float>> =
-        workouts.flatMap { w -> w.entries.filter { it.key == key }.map { w.day to it } }
-            .groupBy({ it.first }, { it.second })
-            .map { (day, entries) ->
+    fun GameSave.trend(key: String): List<Pair<Long, Float>> {
+        val logged = workouts.flatMap { w -> w.entries.filter { it.key == key && it.sets.isNotEmpty() }.map { w.day to it } }
+        // Cardio charts one measure throughout: distance once any session has one, else minutes.
+        // Mixing the two put a 3-mile run next to a 30-minute one as if it were ten times worse.
+        val byDistance = tracksDistance(key)
+        return logged.groupBy({ it.first }, { it.second })
+            .mapNotNull { (day, entries) ->
                 val sets = entries.flatMap { it.sets }
-                day to when (entries.first().kind) {
+                val value = when (entries.first().kind) {
                     LiftKind.WEIGHT -> sets.maxOf { epley(it.weight, it.reps) }
                     LiftKind.BODYWEIGHT -> sets.maxOf { it.reps }.toFloat()
                     LiftKind.TIME -> sets.maxOf { it.seconds }.toFloat()
-                    LiftKind.CARDIO -> sets.maxOf { if (it.distance > 0) it.distance else it.seconds / 60f }
+                    LiftKind.CARDIO -> if (byDistance) sets.maxOf { it.distance }.takeIf { it > 0 } else sets.maxOf { it.seconds / 60f }
                 }
+                value?.let { day to it }
             }
             .sortedBy { it.first }
+    }
+
+    /** True when a cardio move has been logged with a distance, so its chart shows distance. */
+    fun GameSave.tracksDistance(key: String): Boolean =
+        workouts.any { w -> w.entries.any { e -> e.key == key && e.sets.any { it.distance > 0 } } }
 
     /** Moves this hero has logged, most recent first, so the picker starts with them. */
     fun GameSave.recentMoves(): List<LogEntry> =

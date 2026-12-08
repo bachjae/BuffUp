@@ -146,8 +146,8 @@ class BattleController(
     /** A rep the camera missed, counted by hand. */
     fun addRep() = advance(state.rep(exercise, false))
 
-    /** A rep the camera counted that wasn't one. */
-    fun removeRep() { state = state.undoRep(exercise) }
+    /** A rep the camera counted that wasn't one: the latest rep, whichever move it was. */
+    fun removeRep() { state = state.undoRep() }
 
     private companion object {
         /** Brief dropouts are normal mid-rep; only longer gaps count as leaving the frame. */
@@ -157,7 +157,7 @@ class BattleController(
 
 /** Spoken rep counts and a couple of tones, so the game is playable without looking. */
 class Voice(context: Context) {
-    private var ready = false
+    @Volatile private var ready = false
     private val tts = TextToSpeech(context.applicationContext) { status -> ready = status == TextToSpeech.SUCCESS }
         .also { runCatching { it.language = Locale.US } }
     private val tones = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 70) }.getOrNull()

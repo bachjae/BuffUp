@@ -52,20 +52,34 @@ object Daily {
         val before = setsOn(today)
         val after = before + sets
         var next = copy(setsLog = (setsLog + (today to after)).filterKeys { it > today - SETS_LOG_DAYS })
-        if (before < goalSets && after >= goalSets && lastActiveDay != today) {
-            val streak = if (lastActiveDay == today - 1) streak + 1 else 1
-            val earned = streak % FREEZE_EVERY == 0
-            next = next.copy(
-                streak = streak,
-                bestStreak = maxOf(bestStreak, streak),
-                lastActiveDay = today,
-                freezes = if (earned) (freezes + 1).coerceAtMost(MAX_FREEZES) else freezes,
-            )
-        }
+        if (before < goalSets && after >= goalSets) next = next.credited(today)
         val week = weekOf(today)
         next = if (next.raidWeek == week) next.copy(raidDamage = next.raidDamage + sets)
         else next.copy(raidWeek = week, raidDamage = sets, raidClaimed = false)
         return next
+    }
+
+    /** Counts [today] toward the streak once its goal is met, earning a freeze every [FREEZE_EVERY] days. */
+    private fun GameSave.credited(today: Long): GameSave {
+        if (lastActiveDay == today) return this
+        val streak = if (lastActiveDay == today - 1) streak + 1 else 1
+        val earned = streak % FREEZE_EVERY == 0
+        return copy(
+            streak = streak,
+            bestStreak = maxOf(bestStreak, streak),
+            lastActiveDay = today,
+            freezes = if (earned) (freezes + 1).coerceAtMost(MAX_FREEZES) else freezes,
+        )
+    }
+
+    /**
+     * Changes the daily goal. Lowering it below what is already done today meets today's goal,
+     * so the day counts toward the streak straight away; otherwise Home would say the goal is
+     * done while the streak still lapsed at midnight.
+     */
+    fun GameSave.withGoal(sets: Int, today: Long): GameSave {
+        val next = copy(goalSets = sets.coerceIn(GOAL_OPTIONS.min(), GOAL_OPTIONS.max()))
+        return if (next.goalMet(today)) next.credited(today) else next
     }
 
     /**

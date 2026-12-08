@@ -45,6 +45,7 @@ import com.buffup.app.game.Gym
 import com.buffup.app.game.Gym.best
 import com.buffup.app.game.Gym.recentMoves
 import com.buffup.app.game.Gym.trend
+import com.buffup.app.game.Gym.tracksDistance
 import com.buffup.app.game.LogEntry
 import com.buffup.app.game.LiftKind
 import com.buffup.app.game.Progression.level
@@ -390,11 +391,11 @@ private fun bestText(move: LogEntry, save: GameSave): String {
 }
 
 /** What a chart point means for a lift, for the axis caption. */
-private fun trendUnit(move: LogEntry, kg: Boolean): String = when (move.kind) {
+private fun trendUnit(move: LogEntry, kg: Boolean, byDistance: Boolean): String = when (move.kind) {
     LiftKind.WEIGHT -> "Est. one-rep max (${Gym.unit(kg)})"
     LiftKind.BODYWEIGHT -> "Most reps in a set"
     LiftKind.TIME -> "Longest hold (seconds)"
-    LiftKind.CARDIO -> "Distance, or minutes when no distance"
+    LiftKind.CARDIO -> if (byDistance) "Farthest (${if (kg) "km" else "mi"})" else "Longest (minutes)"
 }
 
 /** Each logged lift's best, with a small trend line, most recently trained first. */
@@ -449,7 +450,7 @@ private fun LiftChartDialog(save: GameSave, lift: LogEntry, onDismiss: () -> Uni
     Dialog(onDismissRequest = onDismiss) {
         DialogPanel {
             DialogTitle(lift.label.uppercase(), onDismiss)
-            BodyText(trendUnit(lift, kg), Modifier.padding(top = 6.dp), size = 12)
+            BodyText(trendUnit(lift, kg, save.tracksDistance(lift.key)), Modifier.padding(top = 6.dp), size = 12)
             Inset(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 if (values.size < 2) {
                     BodyText("Log it once more to see a trend.", Modifier.fillMaxWidth().padding(vertical = 30.dp), align = TextAlign.Center)
