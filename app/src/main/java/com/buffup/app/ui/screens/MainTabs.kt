@@ -32,9 +32,11 @@ import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.Quest
 import com.buffup.app.game.Relic
+import com.buffup.app.game.Loot
 import com.buffup.app.game.Stage
 import com.buffup.app.game.Trophy
 import com.buffup.app.ui.components.Label
+import com.buffup.app.ui.components.barBackground
 import com.buffup.app.ui.components.PixelButton
 import com.buffup.app.ui.components.Sprite
 import com.buffup.app.ui.components.pixelBox
@@ -48,7 +50,14 @@ class GameActions(
     val fitnessTest: () -> Unit = {},
     val claimQuest: (Quest) -> Unit = {},
     val claimTrophy: (Trophy) -> Unit = {},
-    val claimChest: () -> Unit = {},
+    val claimLoot: () -> Loot? = { null },
+    val claimRaid: () -> Unit = {},
+    val dismissFreezeNotice: () -> Unit = {},
+    val openLog: () -> Unit = {},
+    val setGoal: (Int) -> Unit = {},
+    val setUnits: (kg: Boolean) -> Unit = {},
+    val setReminders: (Boolean) -> Unit = {},
+    val setReminderTime: (minutes: Int) -> Unit = {},
     val buyRelic: (Relic) -> Unit = {},
     val setVoice: (Boolean) -> Unit = {},
     val setFrontCamera: (Boolean) -> Unit = {},
@@ -77,6 +86,7 @@ fun MainTabs(save: GameSave, today: Long, tab: Int, onTab: (Int) -> Unit, action
                     onTrain = { training = it },
                     // A fresh run each time the gauntlet is opened.
                     onGauntlet = { gauntlet = GameData.gauntlet(System.nanoTime(), save.nextStage().id) },
+                    onLog = actions.openLog,
                 )
                 1 -> AdventureScreen(save, onStage = { briefing = it })
                 2 -> HeroScreen(save, today, actions)
@@ -84,7 +94,7 @@ fun MainTabs(save: GameSave, today: Long, tab: Int, onTab: (Int) -> Unit, action
             }
         }
         Row(
-            Modifier.fillMaxWidth().background(Palette.Ink).windowInsetsPadding(WindowInsets.navigationBars)
+            Modifier.fillMaxWidth().barBackground().windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -93,13 +103,13 @@ fun MainTabs(save: GameSave, today: Long, tab: Int, onTab: (Int) -> Unit, action
                 val selected = i == tab
                 Column(
                     Modifier.weight(1f).height(60.dp)
-                        .pixelBox(if (selected) Palette.PanelHi else Palette.Panel)
+                        .pixelBox(if (selected) Palette.PanelHi else Palette.Panel, if (selected) Palette.Gold else Palette.Ink)
                         .clickable(role = Role.Tab, onClickLabel = label) { onTab(i) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Sprite(icon, Modifier.size(24.dp), tint = if (selected) Palette.Gold else Palette.Text)
-                    Label(label.uppercase(), pixel(11.sp, if (selected) Palette.Gold else Palette.Text), maxLines = 1, outline = Palette.Ink)
+                    Label(label.uppercase(), pixel(12.sp, if (selected) Palette.Gold else Palette.Text), maxLines = 1)
                 }
             }
             PixelButton(

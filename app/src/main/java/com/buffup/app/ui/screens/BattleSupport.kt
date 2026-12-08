@@ -44,10 +44,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.buffup.app.ui.components.gameBackground
 import com.buffup.app.game.BattleConfig
 import com.buffup.app.game.BattleState
 import com.buffup.app.game.Exercise
 import com.buffup.app.pose.PoseFrame
+import com.buffup.app.pose.ExerciseDetector
 import com.buffup.app.pose.RepCounter
 import com.buffup.app.ui.components.BodyText
 import com.buffup.app.ui.components.Label
@@ -58,11 +60,25 @@ import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.pixel
 import java.util.Locale
 
-/** Glue between the camera, the rep counter and the battle rules for one fight. */
-class BattleController(config: BattleConfig, start: Exercise, private val autoMove: Boolean = true) {
+/**
+ * Glue between the camera, the move detector and the battle rules for one fight.
+ *
+ * With [autoDetect] on, the camera works out which move the hero is doing; a tap on a move pins
+ * it when the camera gets it wrong, and a second tap hands control back. With it off, the move
+ * is only ever picked by hand.
+ */
+class BattleController(
+    config: BattleConfig,
+    start: Exercise,
+    private val autoDetect: Boolean = true,
+    enter: Map<Exercise, Float> = emptyMap(),
+) {
     var state by mutableStateOf(BattleState(config))
         private set
     var exercise by mutableStateOf(start)
+        private set
+    /** True while the move is held by hand rather than detected. */
+    var pinned by mutableStateOf(!autoDetect)
         private set
     var pose by mutableStateOf<PoseFrame?>(null)
         private set
@@ -70,26 +86,38 @@ class BattleController(config: BattleConfig, start: Exercise, private val autoMo
         private set
     var tracking by mutableStateOf(false)
         private set
+    /** Bumped each time the camera switches the move on its own, so the screen can flash it. */
+    var detections by mutableStateOf(0)
+        private set
 
-    private var counter = RepCounter(start)
+    private val detector = ExerciseDetector(start, enter).also { if (!autoDetect) it.pin(start) }
+
+    /** The fight's result, carrying the rep depth the camera learned for this hero. */
+    fun result(s: com.buffup.app.game.BattleState = state): com.buffup.app.game.BattleResult =
+        s.toResult().copy(repEnter = detector.learned())
     private var lastTrackedAt = Long.MIN_VALUE / 2
 
     /**
-     * Moves the battle on. When a new monster steps up or a boss changes type, the hero is far
-     * from the phone, so the move switches to the new weakness without a tap.
+     * Moves the battle on. When a new monster steps up or a boss changes type, its weakness is
+     * suggested; the first rep of any move still overrides the suggestion.
      */
     private fun advance(next: BattleState) {
         val before = state
         state = next
-        if (autoMove && !next.config.training && (next.wave != before.wave || next.type != before.type)) select(next.type.weak)
+        if (!pinned && !next.config.training && (next.wave != before.wave || next.type != before.type)) {
+            detector.hint(next.type.weak)
+            exercise = next.type.weak
+        }
     }
 
     fun onPose(frame: PoseFrame?, nowMs: Long) {
         pose = frame
-        val update = counter.update(frame, nowMs)
+        val update = detector.update(frame, nowMs)
+        if (update.switched && update.exercise != exercise) detections++
+        exercise = update.exercise
         depth = update.progress
         if (update.tracking) lastTrackedAt = nowMs
-        if (update.repCompleted) advance(state.rep(exercise, update.perfect))
+        update.reps.forEach { perfect -> advance(state.rep(exercise, perfect)) }
     }
 
     fun tick(dtMs: Long, nowMs: Long) {
@@ -97,10 +125,16 @@ class BattleController(config: BattleConfig, start: Exercise, private val autoMo
         advance(state.tick(dtMs, tracking))
     }
 
+    /** A tap on a move: pins it, or hands control back to the camera when it is already pinned. */
     fun select(ex: Exercise) {
-        if (ex == exercise) return
+        if (pinned && ex == exercise && autoDetect) {
+            pinned = false
+            detector.unpin()
+            return
+        }
+        pinned = true
+        detector.pin(ex)
         exercise = ex
-        counter = RepCounter(ex)
         depth = 0f
     }
 
@@ -108,6 +142,12 @@ class BattleController(config: BattleConfig, start: Exercise, private val autoMo
     fun resume() { state = state.resumed() }
     fun end() { state = state.ended() }
     fun skipRest() { state = state.skipRest() }
+
+    /** A rep the camera missed, counted by hand. */
+    fun addRep() = advance(state.rep(exercise, false))
+
+    /** A rep the camera counted that wasn't one. */
+    fun removeRep() { state = state.undoRep(exercise) }
 
     private companion object {
         /** Brief dropouts are normal mid-rep; only longer gaps count as leaving the frame. */
@@ -169,7 +209,7 @@ fun CameraGate(onBack: () -> Unit, content: @Composable () -> Unit) {
     }
     BackHandler(onBack = onBack)
     Column(
-        Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+        Modifier.fillMaxSize().gameBackground().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

@@ -65,7 +65,13 @@ val TEST_ORDER = listOf(Exercise.SQUAT, Exercise.JACK, Exercise.PUSHUP, Exercise
  * health monsters have, so a fight asks the same of a beginner as of an athlete.
  */
 @Composable
-fun FitnessTestScreen(frontCamera: Boolean, voiceEnabled: Boolean, onDone: (Map<Exercise, Int>) -> Unit, onCancel: () -> Unit) {
+fun FitnessTestScreen(
+    frontCamera: Boolean,
+    voiceEnabled: Boolean,
+    onDone: (Map<Exercise, Int>, Map<Exercise, Float>) -> Unit,
+    onCancel: () -> Unit,
+    enter: Map<Exercise, Float> = emptyMap(),
+) {
     CameraGate(onBack = onCancel) {
         val context = LocalContext.current
         val view = LocalView.current
@@ -79,7 +85,8 @@ fun FitnessTestScreen(frontCamera: Boolean, voiceEnabled: Boolean, onDone: (Map<
         var index by remember { mutableIntStateOf(0) }
         var results by remember { mutableStateOf(emptyMap<Exercise, Int>()) }
         var test by remember { mutableStateOf(FitnessTest(TEST_ORDER[0])) }
-        var counter by remember { mutableStateOf(RepCounter(TEST_ORDER[0])) }
+        var counter by remember { mutableStateOf(RepCounter(TEST_ORDER[0], enter[TEST_ORDER[0]] ?: RepCounter.ENTER)) }
+        var learned by remember { mutableStateOf(enter) }
         var pose by remember { mutableStateOf<PoseFrame?>(null) }
         var depth by remember { mutableFloatStateOf(0f) }
         var trackedAt by remember { mutableStateOf(0L) }
@@ -90,7 +97,8 @@ fun FitnessTestScreen(frontCamera: Boolean, voiceEnabled: Boolean, onDone: (Map<
             index = i
             if (i < TEST_ORDER.size) {
                 test = FitnessTest(TEST_ORDER[i])
-                counter = RepCounter(TEST_ORDER[i])
+                learned = learned + (counter.exercise to counter.enter)
+                counter = RepCounter(TEST_ORDER[i], enter[TEST_ORDER[i]] ?: RepCounter.ENTER)
                 depth = 0f
             }
         }
@@ -120,6 +128,7 @@ fun FitnessTestScreen(frontCamera: Boolean, voiceEnabled: Boolean, onDone: (Map<
         BackHandler(onBack = onCancel)
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
+            var cameraFailed by remember(frontCamera) { mutableStateOf(false) }
             CameraFeed(
                 frontCamera,
                 { frame ->
@@ -130,6 +139,7 @@ fun FitnessTestScreen(frontCamera: Boolean, voiceEnabled: Boolean, onDone: (Map<
                     if (update.repCompleted) test = test.rep()
                 },
                 Modifier.fillMaxSize(),
+                onError = { cameraFailed = true },
             )
             if (!summary) SkeletonOverlay(pose, mirrored = frontCamera, color = test.exercise.color, modifier = Modifier.fillMaxSize())
             FitnessTestHud(
@@ -137,7 +147,7 @@ fun FitnessTestScreen(frontCamera: Boolean, voiceEnabled: Boolean, onDone: (Map<
                 test = test,
                 results = results,
                 depth = depth,
-                tracking = now - trackedAt < 800,
+                tracking = now - trackedAt < 800 || cameraFailed,
                 onStart = { test = test.started() },
                 onSkip = { goTo(index + 1) },
                 onRedo = { goTo(index) },
@@ -145,8 +155,12 @@ fun FitnessTestScreen(frontCamera: Boolean, voiceEnabled: Boolean, onDone: (Map<
                     results = results + (test.exercise to test.reps)
                     goTo(index + 1)
                 },
-                onFinish = { onDone(results) },
+                onFinish = { onDone(results, learned + (counter.exercise to counter.enter)) },
                 onCancel = onCancel,
+            )
+            if (cameraFailed) CameraProblem(
+                Modifier.align(Alignment.Center).padding(24.dp),
+                "The test counts reps with the camera. Close any app using it and try again, or skip the test for now.",
             )
         }
     }

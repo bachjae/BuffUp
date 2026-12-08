@@ -20,16 +20,25 @@ import com.buffup.app.game.HeroLook
 import com.buffup.app.game.Mob
 import com.buffup.app.game.MonsterType
 import com.buffup.app.game.Progression
+import com.buffup.app.game.Slot
+import com.buffup.app.game.Daily.claimLoot
+import com.buffup.app.game.LogEntry
+import com.buffup.app.game.LiftSet
+import com.buffup.app.game.Lift
+import com.buffup.app.game.Gym.trend
+import com.buffup.app.game.Gym.lastSets
+import com.buffup.app.game.Gym
+import com.buffup.app.game.Daily.withWork
+import com.buffup.app.game.Daily.goalMet
+import com.buffup.app.game.Daily.frozenThrough
+import com.buffup.app.game.Daily.currentStreak
+import com.buffup.app.game.Daily.lootReady
 import com.buffup.app.game.Progression.buy
 import com.buffup.app.game.Progression.buyCosmetic
 import com.buffup.app.game.Progression.calibrated
 import com.buffup.app.game.Progression.canClaim
-import com.buffup.app.game.Progression.chestGold
-import com.buffup.app.game.Progression.chestReady
-import com.buffup.app.game.Progression.claimChest
 import com.buffup.app.game.Progression.claimQuest
 import com.buffup.app.game.Progression.claimTrophy
-import com.buffup.app.game.Progression.currentStreak
 import com.buffup.app.game.Progression.dailyBossDone
 import com.buffup.app.game.Progression.gauntletUnlocked
 import com.buffup.app.game.Progression.isUnlocked
@@ -127,7 +136,7 @@ class GameRulesTest {
             val wave = first.waves.first()
             val monster = save.monsters(first).first()
             val repsWithWeakMove = monster.maxHp / (save.repDamage(wave.mob.weakness) * 1.5f)
-            assertEquals(wave.effort * 1.6f, repsWithWeakMove / save.capacity(wave.mob.weakness), 0.15f)
+            assertEquals(wave.effort * 1.2f, repsWithWeakMove / save.capacity(wave.mob.weakness), 0.15f)
         }
     }
 
@@ -201,10 +210,10 @@ class GameRulesTest {
         s = s.rep(Exercise.SQUAT, false) // super effective x1.5
         assertEquals((squat * 1.5f).roundToInt(), s.lastHit!!.damage)
         assertTrue(s.lastHit!!.weak)
-        s = s.rep(Exercise.SQUAT, true) // perfect x1.5, combo 2 x1.05
-        assertEquals((squat * 1.5f * 1.5f * 1.05f).roundToInt(), s.lastHit!!.damage)
-        s = s.rep(Exercise.JACK, false) // resisted x0.5, combo 3 x1.10
-        assertEquals((jack * 0.5f * 1.1f).roundToInt(), s.lastHit!!.damage)
+        s = s.rep(Exercise.SQUAT, true) // perfect x1.5, combo 2 x1.03
+        assertEquals((squat * 1.5f * 1.5f * 1.03f).roundToInt(), s.lastHit!!.damage)
+        s = s.rep(Exercise.JACK, false) // resisted x0.5, combo 3 x1.06
+        assertEquals((jack * 0.5f * 1.06f).roundToInt(), s.lastHit!!.damage)
         assertTrue(s.lastHit!!.resisted)
         assertEquals(3, s.combo)
     }
@@ -260,7 +269,7 @@ class GameRulesTest {
         assertEquals(BattlePhase.FIGHT, fight(3).paused().resumed().phase)
     }
 
-    @Test fun powerStrikeChargesThenHitsTripleAndStaggers() {
+    @Test fun powerStrikeChargesThenHitsDoubleAndStaggers() {
         var s = duel(MonsterType.ARMORED, effort = 20f)
         repeat(BattleConfig.POWER_MAX) { s = s.rep(Exercise.JACK, false) }
         assertTrue(s.powerReady)
@@ -268,16 +277,17 @@ class GameRulesTest {
         val before = s.combo
         s = s.rep(Exercise.JACK, false)
         assertTrue(s.lastHit!!.power)
-        assertEquals((s.config.damage.getValue(Exercise.JACK) * Progression.comboMultiplier(before + 1) * 3).roundToInt(), s.lastHit!!.damage)
+        assertEquals(Exercise.JACK, s.lastHit!!.skill)
+        assertEquals((s.config.damage.getValue(Exercise.JACK) * Progression.comboMultiplier(before + 1) * 2).roundToInt(), s.lastHit!!.damage)
         assertEquals(0f, s.charge, 0f)
         assertEquals(0, s.power)
         assertEquals(1, s.toResult().powerStrikes)
     }
 
-    @Test fun perfectRepsChargePowerTwiceAsFast() {
+    @Test fun perfectRepsDoNotRushThePowerStrike() {
         var s = duel(MonsterType.ARMORED, effort = 20f)
-        repeat(BattleConfig.POWER_MAX / 2) { s = s.rep(Exercise.JACK, true) }
-        assertTrue(s.powerReady)
+        repeat(BattleConfig.POWER_MAX - 1) { s = s.rep(Exercise.JACK, true) }
+        assertFalse(s.powerReady)
     }
 
     @Test fun shapeShiftersSwapToTheirPartnerType() {
@@ -315,20 +325,31 @@ class GameRulesTest {
         assertEquals(calm.tick(1000, true).charge * BattleConfig.ENRAGE_SPEED, angry.tick(1000, true).charge, 0.0001f)
     }
 
-    @Test fun guardedMonstersBlockUntilTheComboBuilds() {
-        var s = duel(MonsterType.HEAVY, Trait.GUARD, effort = 20f)
+    @Test fun guardedMonstersBlockUntilTheShieldBreaksThenOpenUp() {
+        var s = duel(MonsterType.HEAVY, Trait.GUARD, effort = 20f).copy(heroHp = 99_999)
         val open = duel(MonsterType.HEAVY, effort = 20f)
         assertTrue(s.guarding)
+        assertEquals(s.config.guardReps(Exercise.SQUAT), s.shield)
         s = s.rep(Exercise.SQUAT, false)
         assertTrue(s.lastHit!!.blocked)
         assertEquals((open.rep(Exercise.SQUAT, false).lastHit!!.damage * BattleConfig.GUARD_BLOCK).roundToInt(), s.lastHit!!.damage)
-        repeat(BattleConfig.GUARD_COMBO - 1) { s = s.rep(Exercise.SQUAT, false) }
-        assertFalse("the fourth rep in a row breaks through", s.lastHit!!.blocked)
-        assertFalse(s.guarding)
-        // Let the combo drop and the guard is back up; a power strike ignores it.
-        s = s.copy(heroHp = 9999).tick(60_000, true)
-        assertTrue(s.guarding)
-        assertFalse(s.copy(power = s.config.powerMax).rep(Exercise.SQUAT, false).lastHit!!.blocked)
+        s = s.rep(Exercise.SQUAT, true) // a perfect rep chips two off the shield
+        assertEquals(s.shieldMax - 3, s.shield)
+        while (s.guarding) s = s.rep(Exercise.SQUAT, false)
+        assertEquals(1, s.guardBreaks)
+        assertTrue(s.open)
+        s = s.rep(Exercise.SQUAT, false)
+        assertTrue(s.lastHit!!.open)
+        assertFalse(s.lastHit!!.blocked)
+        // Once the opening passes, the shield is back at full strength.
+        s = s.tick(BattleConfig.OPEN_MAX_MS, true)
+        assertFalse(s.open)
+        assertEquals(s.shieldMax, s.shield)
+        // A skill smashes straight through it.
+        val smashed = s.copy(power = s.config.powerMax).rep(Exercise.PUSHUP, false)
+        assertFalse(smashed.lastHit!!.blocked)
+        assertTrue(smashed.open)
+        assertEquals(0, duel(MonsterType.HEAVY).shield)
     }
 
     @Test fun comboDropsAfterItsWindow() {
@@ -343,9 +364,101 @@ class GameRulesTest {
         val s = fight()
         val interval = s.monster.attackIntervalMs
         assertEquals(s.config.heroMaxHp, s.tick(interval * 3, false).heroHp)
-        val hit = s.tick(interval, true)
-        assertEquals(s.config.heroMaxHp - s.monster.attack, hit.heroHp)
+        // A full charge winds up a big attack rather than landing at once.
+        val windup = s.tick(interval, true)
+        val w = windup.windup!!
+        assertEquals(s.type.dodge, w.dodge)
+        assertEquals(s.config.heroMaxHp, windup.heroHp)
+        val hit = windup.tick(w.leftMs, true)
+        assertEquals(null, hit.windup)
+        // It lands harder by as much as the wind-up delayed it.
+        val scale = 1f + w.totalMs.toFloat() / interval * BattleConfig.WINDUP_CREDIT
+        assertEquals(s.config.heroMaxHp - (s.monster.attack * scale).roundToInt(), hit.heroHp)
         assertEquals(1, hit.monsterAttacks)
+    }
+
+    @Test fun dodgingAWindupCountersIt() {
+        var s = duel(MonsterType.HEAVY, effort = 20f) // a slam: jump out of the way
+        s = s.tick(s.monster.attackIntervalMs, true)
+        val w = s.windup!!
+        assertEquals(Exercise.JACK, w.dodge)
+        assertEquals(s.config.dodgeReps(Exercise.JACK), w.need)
+        val plain = s.rep(Exercise.JACK, false).copy(windup = null)
+        repeat(w.need - 1) { s = s.rep(Exercise.JACK, false) }
+        assertEquals(w.need - 1, s.windup!!.done)
+        s = s.rep(Exercise.SQUAT, false) // other moves still hit, but do not dodge
+        assertEquals(w.need - 1, s.windup!!.done)
+        s = s.rep(Exercise.JACK, false)
+        assertEquals(null, s.windup)
+        assertTrue(s.lastHit!!.counter)
+        assertEquals(1, s.dodges)
+        assertTrue(s.lastHit!!.damage >= plain.lastHit!!.damage * 2 - 1)
+        assertEquals(s.config.heroMaxHp, s.tick(w.totalMs, true).heroHp)
+        // On the floor nobody rolls over mid-fight: the hero braces with the move that works.
+        assertEquals(Exercise.PUSHUP, MonsterType.ARMORED.dodge)
+        assertEquals(Exercise.SQUAT, MonsterType.FLYING.dodge)
+    }
+
+    @Test fun dodgeWindowsFitTheHero() {
+        val beginner = BattleConfig.from(GameSave().calibrated(Difficulty.preset(Difficulty.Preset.BEGINNER)), GameData.stage(1))
+        val athlete = BattleConfig.from(GameSave().calibrated(Difficulty.preset(Difficulty.Preset.ATHLETE)), GameData.stage(1))
+        Exercise.entries.forEach {
+            assertTrue(beginner.dodgeWindowMs(it) >= athlete.dodgeWindowMs(it))
+            // Always a burst: quicker than a steady pace, but never more than test pace.
+            val window = beginner.dodgeWindowMs(it) - BattleConfig.REACT_MS
+            assertEquals(beginner.dodgeReps(it) * beginner.repMs(it) * BattleConfig.DODGE_PACE, window.toFloat(), 1f)
+        }
+    }
+
+    @Test fun skillsDependOnTheMoveThatSpendsThePower() {
+        val base = duel(MonsterType.HEAVY, effort = 30f).let { it.copy(heroHp = it.config.heroMaxHp / 2) }
+        fun spend(ex: Exercise) = base.copy(power = base.config.powerMax).rep(ex, false)
+        fun plain(ex: Exercise) = base.rep(ex, false).lastHit!!.damage
+        val strike = spend(Exercise.PUSHUP)
+        assertEquals(Exercise.PUSHUP, strike.lastHit!!.skill)
+        assertEquals(plain(Exercise.PUSHUP) * 2 * BattleConfig.STRIKE_BONUS, strike.lastHit!!.damage.toFloat(), 1.5f)
+        // A stomp stuns: no charging and no wind-up while it lasts.
+        val stomp = spend(Exercise.SQUAT).copy(windup = null)
+        assertTrue(stomp.stunned)
+        assertEquals(0f, stomp.tick(BattleConfig.STUN_MS - 100, true).charge, 0f)
+        assertNotEquals(0f, stomp.tick(BattleConfig.STUN_MS, true).tick(2000, true).charge)
+        val waiting = base.tick(base.monster.attackIntervalMs, true)
+        assertEquals(null, waiting.copy(power = base.config.powerMax).rep(Exercise.SQUAT, false).windup)
+        // A core blast heals; a storm flurry wards off the next hit completely.
+        assertEquals(base.heroHp + (base.config.heroMaxHp * BattleConfig.BLAST_HEAL).roundToInt(), spend(Exercise.SITUP).heroHp)
+        val warded = spend(Exercise.JACK)
+        assertTrue(warded.ward)
+        var t = warded.tick(warded.monster.attackIntervalMs, true)
+        t = t.tick(t.windup!!.leftMs, true)
+        assertEquals(warded.heroHp, t.heroHp)
+        assertFalse(t.ward)
+        assertEquals(1, t.wardBlocks)
+    }
+
+    @Test fun calledCombosPayOffWhenFinishedInTime() {
+        var s = duel(MonsterType.HEAVY, effort = 30f).copy(heroHp = 99_999)
+        s = s.copy(sinceCallMs = BattleConfig.CALL_EVERY_MS - 1).tick(1, false)
+        assertEquals("only while in frame", null, s.call)
+        s = s.tick(1, true)
+        val call = s.call!!
+        assertEquals(listOf(Exercise.SQUAT, Exercise.JACK), call.steps.map { it.move })
+        val before = s.monsterHp
+        call.steps.forEach { step -> repeat(step.reps) { s = s.rep(step.move, false) } }
+        assertEquals(null, s.call)
+        assertEquals(1, s.callsWon)
+        assertTrue(s.lastHit!!.bonus)
+        assertTrue(before - s.monsterHp > (s.monster.maxHp * BattleConfig.CALL_BONUS).toInt())
+        // The next one starts with the other move, and running out of time costs nothing.
+        s = s.copy(windup = null, sinceCallMs = BattleConfig.CALL_EVERY_MS).tick(1, true)
+        assertEquals(Exercise.JACK, s.call!!.steps.first().move)
+        val hp = s.heroHp
+        s = s.copy(charge = 0f).tick(s.call!!.leftMs, true)
+        assertEquals(null, s.call)
+        assertEquals(1, s.callsMissed)
+        assertEquals(hp, s.heroHp)
+        // Floor fights ask for a burst of the move that works.
+        val floor = duel(MonsterType.ARMORED).copy(sinceCallMs = BattleConfig.CALL_EVERY_MS).tick(1, true)
+        assertEquals(listOf(Exercise.PUSHUP), floor.call!!.steps.map { it.move })
     }
 
     @Test fun repsStaggerTheMonster() {
@@ -380,7 +493,7 @@ class GameRulesTest {
         val plain = BattleConfig.from(GameSave(), GameData.stage(1))
         fun with(relic: String) = BattleConfig.from(GameSave(relics = setOf(relic)), GameData.stage(1))
         fun wielding(weapon: Int) = BattleConfig.from(GameSave(look = HeroLook(weapon = weapon)), GameData.stage(1))
-        assertEquals(6, with(GameData.RELIC_DRUM).powerMax)
+        assertEquals(9, with(GameData.RELIC_DRUM).powerMax)
         assertEquals(plain.waveHeal * 2, with(GameData.RELIC_WIND).waveHeal, 0f)
         assertTrue(with(GameData.RELIC_BRACER).armor < 1f)
         assertEquals(2f, with(GameData.RELIC_LENS).perfectMultiplier, 0f)
@@ -388,7 +501,7 @@ class GameRulesTest {
         assertEquals(plain.damage.getValue(Exercise.PUSHUP) * 1.1f, wielding(1).damage.getValue(Exercise.PUSHUP), 0.01f)
         assertEquals(plain.damage.getValue(Exercise.SQUAT), wielding(1).damage.getValue(Exercise.SQUAT), 0.01f)
         assertEquals(plain.comboWindowMs.getValue(Exercise.SQUAT) + 500, wielding(GameData.WEAPON_SWORD).comboWindowMs.getValue(Exercise.SQUAT))
-        assertEquals(4f, wielding(GameData.WEAPON_FLAIL).powerMultiplier, 0f)
+        assertEquals(2.5f, wielding(GameData.WEAPON_FLAIL).powerMultiplier, 0f)
         assertEquals(plain.damage.getValue(Exercise.JACK) * 1.05f, wielding(GameData.WEAPON_SABER).damage.getValue(Exercise.JACK), 0.01f)
         // The scythe turns a power strike into a little healing.
         var s = BattleState(wielding(GameData.WEAPON_SCYTHE)).tick(5000, true).let { it.copy(heroHp = 10, power = it.config.powerMax) }
@@ -404,7 +517,8 @@ class GameRulesTest {
         var guard = 0
         while (!s.finished && guard++ < 50_000) {
             if (s.phase == BattlePhase.REST) { s = s.tick(s.restMs, true); continue }
-            val move = s.type.weak
+            // Dodge a wound-up attack when one is coming, otherwise keep hitting its weakness.
+            val move = s.windup?.dodge ?: s.type.weak
             val interval = (Difficulty.TEST_SECONDS * 1000f / (save.tested(move) * pace)).toLong()
             var waited = 0L
             while (waited < interval && !s.finished) { s = s.tick(100, true); waited += 100 }
@@ -524,33 +638,32 @@ class GameRulesTest {
         assertEquals(500f, Progression.applyResult(ahead, session, 100).first.statXp[Exercise.PUSHUP]!!, 0f)
     }
 
+    /** A day counts toward the streak once its goal is met: here each fight is a full day's work. */
     @Test fun streaks() {
-        var (s, r) = Progression.applyResult(GameSave(), win(1), 100)
+        var (s, r) = Progression.applyResult(GameSave(), win(1, reps = 60), 100)
         assertEquals(1, s.streak); assertTrue(r.streakExtended)
-        Progression.applyResult(s, win(1), 100).let { s = it.first; assertFalse(it.second.streakExtended) }
+        Progression.applyResult(s, win(1, reps = 60), 100).let { s = it.first; assertFalse(it.second.streakExtended) }
         assertEquals(1, s.streak)
-        s = Progression.applyResult(s, win(1), 101).first
+        s = Progression.applyResult(s, win(1, reps = 60), 101).first
         assertEquals(2, s.streak)
         assertEquals(2, s.currentStreak(102))
         assertEquals(0, s.currentStreak(103))
-        s = Progression.applyResult(s, win(1), 104).first
+        s = Progression.applyResult(s, win(1, reps = 60), 104).first
         assertEquals(1, s.streak)
         assertEquals(2, s.bestStreak)
-        assertEquals(mapOf(100L to 24, 101L to 12, 104L to 12), s.dayLog)
+        assertEquals(mapOf(100L to 120, 101L to 60, 104L to 60), s.dayLog)
     }
 
-    @Test fun dailyChestGrowsWithTheStreak() {
+    @Test fun dailyLootOpensOnceAfterTheGoal() {
         val fresh = GameSave()
-        assertTrue(fresh.chestReady(100))
-        assertEquals(25, fresh.chestGold(100))
-        val opened = fresh.claimChest(100).claimChest(100)
-        assertEquals(25, opened.gold)
-        assertFalse(opened.chestReady(100))
-        assertTrue(opened.chestReady(101))
-        val keen = GameSave(streak = 4, lastActiveDay = 100)
-        assertEquals(65, keen.chestGold(101))
-        assertEquals(25, keen.chestGold(105)) // streak lost
-        assertEquals(125, GameSave(streak = 40, lastActiveDay = 100).chestGold(100))
+        assertFalse(fresh.lootReady(100))
+        val (done, _) = Progression.applyResult(fresh, win(1, reps = 60), 100)
+        assertTrue(done.lootReady(100))
+        val opened = done.claimLoot(100)
+        assertTrue(opened.gold > done.gold)
+        assertFalse(opened.lootReady(100))
+        assertEquals(opened, opened.claimLoot(100))
+        assertFalse(opened.lootReady(101))
     }
 
     @Test fun questsTrackAndClaimOnce() {
@@ -640,19 +753,21 @@ class GameRulesTest {
 
     @Test fun cosmeticsUnlockByGoldLevelAndBoss() {
         fun item(id: String) = GameData.cosmetics.first { it.id == id }
-        val fresh = GameSave(gold = 100)
-        assertTrue(fresh.owns(item("o_tank")))
-        assertFalse(fresh.owns(item("a_bandana")))
-        val capped = fresh.buyCosmetic(item("a_bandana"))
-        assertEquals(40, capped.gold)
-        assertEquals(item("a_bandana").index, capped.look.accessory) // bought items are put on
-        assertEquals(capped, capped.buyCosmetic(item("o_leather"))) // too expensive
-        assertEquals(fresh, fresh.wear(item("o_armor"))) // locked items cannot be worn
+        val fresh = GameSave(gold = 300)
+        // Every hero class is free; weapons are earned.
+        GameData.cosmetics(Slot.OUTFIT).forEach { assertTrue(fresh.owns(it)) }
+        assertTrue(fresh.owns(item("w_dagger")))
+        assertFalse(fresh.owns(item("w_axe")))
+        val bought = fresh.buyCosmetic(item("w_axe"))
+        assertEquals(50, bought.gold)
+        assertEquals(item("w_axe").index, bought.look.weapon) // bought items are put on
+        assertEquals(bought, bought.buyCosmetic(item("w_axe"))) // owned already
+        assertEquals(fresh, fresh.wear(item("w_saber"))) // locked items cannot be worn
 
-        val (afterBoss, summary) = Progression.applyResult(fresh.copy(stageStars = (1..6).associateWith { 1 }), win(7), 100)
-        assertTrue(item("o_armor") in summary.newItems)
-        assertTrue(item("a_helm") in summary.newItems)
-        assertTrue(afterBoss.wear(item("o_armor")).wearing(item("o_armor")))
+        val boss = GameData.STAGES_PER_ZONE
+        val (afterBoss, summary) = Progression.applyResult(fresh.copy(stageStars = (1 until boss).associateWith { 1 }), win(boss), 100)
+        assertTrue(item("w_saber") in summary.newItems)
+        assertTrue(afterBoss.wear(item("w_saber")).wearing(item("w_saber")))
         assertEquals(GameData.cosmetics.size, GameData.cosmetics.map { it.id }.toSet().size)
     }
 
@@ -669,9 +784,116 @@ class GameRulesTest {
         assertEquals(old.statXp, now.statXp)
         // Boss drops won on the old map are still in the wardrobe.
         assertTrue(now.owns(GameData.cosmetics.first { it.id == "o_armor" }))
-        assertTrue(now.owns(GameData.cosmetics.first { it.id == "a_crown" }))
+        assertTrue(now.owns(GameData.cosmetics.first { it.id == "w_staff" }))
         assertFalse(now.calibrated)
         assertEquals(now, now.migrated())
         assertEquals(Progression.SAVE_VERSION, GameSave().migrated().version)
+    }
+
+    @Test fun loggedWorkoutsCountTowardTheDayAndSetRecords() {
+        val first = Progression.applyLog(
+            GameSave(), listOf(LogEntry(Lift.BENCH, listOf(LiftSet(8, 135f), LiftSet(8, 135f), LiftSet(0, 135f)))), 100,
+        )
+        assertEquals(2f, first.second.sets, 0f) // a set with no reps is not a working set
+        assertTrue(first.second.records.isEmpty()) // the first log sets the bar quietly
+        assertEquals(135f, first.first.bests[Lift.BENCH]!!.weight, 0f)
+        assertEquals(1, first.first.workouts.size)
+        assertTrue(first.first.statXp[Exercise.PUSHUP]!! > 0f)
+
+        val second = Progression.applyLog(
+            first.first,
+            listOf(
+                LogEntry(Lift.BENCH, listOf(LiftSet(5, 155f), LiftSet(5, 155f))),
+                LogEntry(Lift.PLANK, listOf(LiftSet(seconds = 90))),
+                LogEntry(Lift.RUN, listOf(LiftSet(seconds = 30 * 60, distance = 3f))),
+            ),
+            100,
+        )
+        assertEquals(2f + 2f + 6f, second.second.sets, 0.001f)
+        assertEquals(listOf("Bench press" to "Est. 1RM: 181 lb"), second.second.records)
+        assertTrue(second.first.goalMet(100))
+        assertTrue(second.second.goalMet)
+        assertEquals(1, second.first.streak)
+        assertEquals(second.first.lootReady(100), true)
+        // A hold counts for at most two sets and a run for at most eight, however long.
+        assertEquals(2f, Gym.effort(LogEntry(Lift.PLANK, listOf(LiftSet(seconds = 600)))), 0f)
+        assertEquals(8f, Gym.effort(LogEntry(Lift.RUN, listOf(LiftSet(seconds = 5 * 3600)))), 0f)
+        // Prefill comes from the last time.
+        assertEquals(listOf(LiftSet(5, 155f), LiftSet(5, 155f)), second.first.lastSets(Lift.BENCH))
+        assertEquals(listOf(100L to Gym.epley(155f, 5)), second.first.trend(Lift.BENCH).takeLast(1))
+    }
+
+    @Test fun customMovesKeepTheirOwnRecordsAndPrefill() {
+        val kickback = com.buffup.app.game.CustomLift("Cable kickback", com.buffup.app.game.LiftKind.WEIGHT, Exercise.PUSHUP)
+        val first = Progression.applyLog(
+            GameSave(draftLog = listOf(LogEntry(Lift.BENCH, listOf(LiftSet(8, 135f, done = false))))),
+            listOf(LogEntry(Lift.CUSTOM, listOf(LiftSet(12, 20f, done = false)), kickback)), 100,
+        )
+        assertEquals(1f, first.second.sets, 0f)
+        assertEquals(null, first.first.draftLog) // finishing clears the session in progress
+        assertTrue(first.first.bests.isEmpty())
+        assertEquals(20f, first.first.customBests[Gym.customKey("cable kickback")]!!.weight, 0f)
+        assertEquals(listOf(LiftSet(12, 20f)), first.first.lastSets(Gym.customKey("Cable Kickback ")))
+
+        val second = Progression.applyLog(first.first, listOf(LogEntry(Lift.CUSTOM, listOf(LiftSet(10, 25f)), kickback)), 101)
+        assertEquals("Cable kickback", second.second.records.single().first)
+        assertEquals(2, second.first.trend(Gym.customKey("Cable kickback")).size)
+        // Custom moves are not mistaken for the camera's push-ups.
+        assertEquals(first.first.totalReps, second.first.totalReps)
+    }
+
+    @Test fun editingAPastWorkoutRedoesRecordsButKeepsExperience() {
+        val a = Progression.applyLog(GameSave(), listOf(LogEntry(Lift.BENCH, listOf(LiftSet(5, 135f)))), 100).first
+        val typo = Progression.applyLog(a, listOf(LogEntry(Lift.BENCH, listOf(LiftSet(5, 1350f)))), 101).first
+        assertEquals(1350f, typo.bests[Lift.BENCH]!!.weight, 0f)
+
+        val fixed = Gym.editWorkout(typo, 0, listOf(LogEntry(Lift.BENCH, listOf(LiftSet(5, 155f)))))
+        assertEquals(155f, fixed.bests[Lift.BENCH]!!.weight, 0f)
+        assertEquals(typo.xp, fixed.xp)
+        assertEquals(2, fixed.workouts.size)
+
+        val deleted = Gym.editWorkout(fixed, 0, emptyList())
+        assertEquals(1, deleted.workouts.size)
+        assertEquals(135f, deleted.bests[Lift.BENCH]!!.weight, 0f)
+        assertEquals(deleted, Gym.editWorkout(deleted, 5, emptyList())) // a stale index changes nothing
+    }
+
+    @Test fun savesFromBeforeTicksReadAsDone() {
+        val old = """{"workouts":[{"day":5,"entries":[{"lift":"BENCH","sets":[{"reps":5,"weight":100.0}]}]}]}"""
+        val save = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(GameSave.serializer(), old)
+        assertTrue(save.workouts.single().entries.single().sets.single().done)
+        assertEquals(90, save.restSeconds)
+    }
+
+    @Test fun anEmptyLogChangesNothing() {
+        val save = GameSave(gold = 10)
+        val (after, summary) = Progression.applyLog(save, listOf(LogEntry(Lift.SQUAT, listOf(LiftSet(0, 225f)))), 100)
+        assertEquals(0f, summary.sets, 0f)
+        assertEquals(save.gold, after.gold)
+        assertTrue(after.workouts.isEmpty())
+    }
+
+    @Test fun freezesCoverMissedDays() {
+        var s = GameSave(streak = 6, lastActiveDay = 99, freezes = 0)
+        s = s.withWork(100, 10f)
+        assertEquals(7, s.streak)
+        assertEquals(1, s.freezes) // one earned every seven days
+        val skipped = s.frozenThrough(102)
+        assertEquals(0, skipped.freezes)
+        assertEquals(1, skipped.freezeNotice)
+        assertEquals(7, skipped.currentStreak(102))
+        assertEquals(0, s.frozenThrough(104).currentStreak(104)) // two days missed, one freeze
+    }
+
+    @Test fun aMiscountedRepCanBeTakenBackOnce() {
+        val fight = BattleState(BattleConfig.from(GameSave(), GameData.stage(1))).tick(5000, true)
+        val ex = fight.type.weak
+        val hit = fight.rep(ex, false)
+        val undone = hit.undoRep(ex)
+        assertEquals(0, undone.totalReps)
+        assertEquals(fight.monsterHp, undone.monsterHp)
+        assertEquals(undone, undone.undoRep(ex)) // only the latest rep, once
+        assertEquals(fight, fight.undoRep(ex)) // nothing to take back
+        assertEquals(1, undone.rep(ex, false).totalReps)
     }
 }

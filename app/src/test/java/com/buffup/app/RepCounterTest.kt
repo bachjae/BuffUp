@@ -1,6 +1,7 @@
 package com.buffup.app
 
 import com.buffup.app.game.Exercise
+import com.buffup.app.pose.ExerciseDetector
 import com.buffup.app.pose.Joint
 import com.buffup.app.pose.Joint.*
 import com.buffup.app.pose.PoseFrame
@@ -114,5 +115,138 @@ class RepCounterTest {
         val unsure = PoseFrame(squat(0f).pts.mapValues { it.value.copy(conf = 0.2f) }, 1f)
         assertFalse(c.update(unsure, 66).tracking)
         assertTrue(c.update(squat(0f), 99).tracking)
+    }
+
+    // ---- Fitting the person ----------------------------------------------------------------
+
+    @Test fun learnsAShorterRangeAfterThreeSteadyReps() {
+        val c = RepCounter(Exercise.SQUAT)
+        // About two thirds of the way down: short of the default line, well past a fidget.
+        val (count, _) = run(c, 8, depth = 0.6f, pose = ::squat)
+        assertEquals("the first two teach, every rep from the third counts", 6, count)
+        assertTrue(c.enter < RepCounter.ENTER)
+        // A fresh counter given the learned line counts from the first rep.
+        assertEquals(4, run(RepCounter(Exercise.SQUAT, c.enter), 4, depth = 0.6f, pose = ::squat).first)
+    }
+
+    @Test fun neverLearnsBelowTheFloor() {
+        val c = RepCounter(Exercise.SQUAT)
+        assertEquals(0, run(c, 8, depth = 0.45f, pose = ::squat).first)
+        assertEquals(RepCounter.ENTER, c.enter, 0.001f)
+        assertEquals(RepCounter.MIN_ENTER, RepCounter(Exercise.SQUAT, 0.1f).enter, 0.001f)
+    }
+
+    /** Sit-ups where the person never lies fully back: rest reads well above zero. */
+    @Test fun countsFromWhereThePersonRests() {
+        fun sitUpHigh(t: Float): PoseFrame {
+            val hip = Pt(0.5f, 0.7f)
+            val a = Math.toRadians(lerp(138f, 60f, t).toDouble())
+            val shoulder = Pt(hip.x + 0.25f * cos(a).toFloat(), hip.y - 0.25f * sin(a).toFloat())
+            return frame(L_SHOULDER to shoulder, L_HIP to hip, L_KNEE to Pt(0.66f, 0.56f), L_ANKLE to Pt(0.78f, 0.7f))
+        }
+        assertEquals(5, run(RepCounter(Exercise.SITUP), 5, pose = ::sitUpHigh).first)
+    }
+
+    /** Camera in front: the elbow bends toward the lens, so it only shows up in depth. */
+    @Test fun readsAPushUpBendTowardTheCamera() {
+        fun front(t: Float): PoseFrame {
+            val sh = Pt(0.40f, 0.50f, z = 0f)
+            val wr = Pt(0.40f, 0.62f, z = 0f)
+            val bend = Math.toRadians(lerp(170f, 80f, t).toDouble())
+            // Upper arm and forearm 0.1 long, folding in the y-z plane.
+            val half = (Math.PI - bend) / 2
+            val el = Pt(0.40f, 0.56f, z = -0.1f * kotlin.math.sin(half).toFloat())
+            return frame(L_SHOULDER to sh, L_ELBOW to el, L_WRIST to wr)
+        }
+        // The flat picture hardly changes, so only depth can count these.
+        assertEquals(4, run(RepCounter(Exercise.PUSHUP), 4, pose = ::front).first)
+    }
+
+    @Test fun aFlickeringHiddenSideDoesNotFakeReps() {
+        // Side view squat at rest, with the far leg flickering low-confidence and bent.
+        val c = RepCounter(Exercise.SQUAT)
+        var count = 0
+        var now = 0L
+        repeat(120) { i ->
+            val near = squat(0f).pts.filterKeys { it.name.startsWith("L_") }
+            val far = if (i % 3 == 0) mapOf(
+                R_HIP to Pt(0.55f, 0.68f, conf = 0.55f), R_KNEE to Pt(0.55f, 0.70f, conf = 0.55f),
+                R_ANKLE to Pt(0.55f, 0.90f, conf = 0.55f),
+            ) else emptyMap()
+            if (c.update(PoseFrame(near.mapValues { it.value.copy(conf = 0.95f) } + far, 1f), now).repCompleted) count++
+            now += 33
+        }
+        assertEquals(0, count)
+    }
+
+    @Test fun jumpingWideHelpsAShortArmJack() {
+        fun jackLegs(t: Float): PoseFrame {
+            val arms = jack(t * 0.45f) // arms only reach shoulder height
+            val spread = lerp(0.05f, 0.2f, t)
+            return PoseFrame(
+                arms.pts + mapOf(L_ANKLE to Pt(0.5f - spread, 0.9f), R_ANKLE to Pt(0.5f + spread, 0.9f)), 1f,
+            )
+        }
+        assertEquals(0, run(RepCounter(Exercise.JACK), 4) { jack(it * 0.45f) }.first)
+        assertEquals(5, run(RepCounter(Exercise.JACK), 5, pose = ::jackLegs).first)
+    }
+
+    // ---- Telling the moves apart ---------------------------------------------------------
+
+    private fun reps(c: RepCounter, pose: (Float) -> PoseFrame) = run(c, 3, pose = pose).first
+
+    @Test fun eachCounterOnlyCountsItsOwnMove() {
+        val poses = mapOf<Exercise, (Float) -> PoseFrame>(
+            Exercise.PUSHUP to ::pushUp, Exercise.SQUAT to ::squat, Exercise.SITUP to ::sitUp, Exercise.JACK to { t -> jack(t) },
+        )
+        for ((move, pose) in poses) for (other in Exercise.entries) {
+            val n = reps(RepCounter(other), pose)
+            if (other == move) assertEquals("$other on $move", 3, n) else assertEquals("$other on $move", 0, n)
+        }
+    }
+
+    /** Feeds [n] reps of [pose] to the detector and returns how many reps it credited. */
+    private fun ExerciseDetector.feed(n: Int, pose: (Float) -> PoseFrame, clock: LongArray): Int {
+        var credited = 0
+        repeat(n) {
+            for (i in 0..30) {
+                val t = (if (i <= 15) i else 30 - i) / 15f
+                credited += update(pose(t), clock[0]).reps.size
+                clock[0] += 33
+            }
+            repeat(6) { credited += update(pose(0f), clock[0]).reps.size; clock[0] += 33 }
+        }
+        return credited
+    }
+
+    @Test fun detectsTheMoveWithoutBeingTold() {
+        val d = ExerciseDetector()
+        val clock = longArrayOf(0)
+        assertEquals(3, d.feed(3, ::squat, clock))
+        assertEquals(Exercise.SQUAT, d.current)
+        // Switching takes two reps of the new move, and neither is lost.
+        assertEquals(0, d.feed(1, { t -> jack(t) }, clock))
+        assertEquals(Exercise.SQUAT, d.current)
+        assertEquals(2, d.feed(1, { t -> jack(t) }, clock))
+        assertEquals(Exercise.JACK, d.current)
+        assertEquals(2, d.feed(2, { t -> jack(t) }, clock))
+    }
+
+    @Test fun aSuggestedMoveGivesWayToTheFirstRep() {
+        val d = ExerciseDetector(Exercise.SITUP)
+        val clock = longArrayOf(0)
+        assertEquals(1, d.feed(1, ::pushUp, clock))
+        assertEquals(Exercise.PUSHUP, d.current)
+    }
+
+    @Test fun aMovePickedByHandStaysPut() {
+        val d = ExerciseDetector()
+        val clock = longArrayOf(0)
+        d.pin(Exercise.SQUAT)
+        assertEquals(0, d.feed(4, { t -> jack(t) }, clock))
+        assertEquals(Exercise.SQUAT, d.current)
+        d.unpin()
+        assertEquals(2, d.feed(2, { t -> jack(t) }, clock))
+        assertEquals(Exercise.JACK, d.current)
     }
 }

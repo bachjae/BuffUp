@@ -35,11 +35,21 @@ enum class MonsterType(
     val weak: Exercise,
     val resist: Exercise,
     val hint: String,
+    /** The big attack this type winds up, and what the hero does to get out of its way. */
+    val strike: String,
+    val dodgeVerb: String,
 ) {
-    FLYING("Flyer", "ty_flying", Exercise.JACK, Exercise.SITUP, "Jump to reach it. Floor work can't."),
-    HEAVY("Heavy", "ty_heavy", Exercise.SQUAT, Exercise.JACK, "Leg power topples it. Flailing won't."),
-    ARMORED("Armored", "ty_armored", Exercise.PUSHUP, Exercise.SQUAT, "Raw strength cracks the shell."),
-    SLIPPERY("Slippery", "ty_slippery", Exercise.SITUP, Exercise.PUSHUP, "A tight core pins it down.");
+    FLYING("Flyer", "ty_flying", Exercise.JACK, Exercise.SITUP, "Jump to reach it. Floor work can't.", "Dive", "Duck"),
+    HEAVY("Heavy", "ty_heavy", Exercise.SQUAT, Exercise.JACK, "Leg power topples it. Flailing won't.", "Slam", "Jump"),
+    ARMORED("Armored", "ty_armored", Exercise.PUSHUP, Exercise.SQUAT, "Raw strength cracks the shell.", "Ram", "Brace"),
+    SLIPPERY("Slippery", "ty_slippery", Exercise.SITUP, Exercise.PUSHUP, "A tight core pins it down.", "Lash", "Brace");
+
+    /**
+     * The move that gets the hero out of the way of [strike]. Standing fights call for the
+     * other standing move (duck a dive, jump a slam). On the floor nobody should have to roll
+     * over mid-fight, so the hero braces with the move they are already doing.
+     */
+    val dodge: Exercise get() = if (weak.floor) weak else partner.weak
 
     /** The other type that is fought from the same position: standing, or on the floor. */
     val partner: MonsterType
@@ -61,7 +71,7 @@ enum class Trait(val label: String, val description: String) {
     REGEN("Regenerates", "Heals whenever you stop moving."),
     ENRAGE("Enrages", "Attacks faster below 30% HP."),
     SHIFTER("Shape-shifter", "Changes type every 20 seconds."),
-    GUARD("Guarded", "Blocks half of each hit until your combo reaches 4."),
+    GUARD("Guarded", "A shield soaks up most of each hit. Break it to open the monster up."),
 }
 
 /** A kind of monster, before it is sized to the hero who fights it. */
@@ -248,6 +258,43 @@ data class GameSave(
     val activeMs: Long = 0,
     val bestGauntlet: Int = 0,
     val trophiesClaimed: Set<String> = emptySet(),
+    /** Sets of work a day must reach to count toward the streak and open the daily loot. */
+    val goalSets: Int = Daily.DEFAULT_GOAL,
+    /** Sets of work per calendar day, from fights and logged workouts. Old days are dropped. */
+    val setsLog: Map<Long, Float> = emptyMap(),
+    /** Banked streak freezes. One is spent for each missed day, so a streak survives it. */
+    val freezes: Int = 0,
+    /** Days a freeze covered at the last day change, shown once on the home screen. */
+    val freezeNotice: Int = 0,
+    /** The week (its Monday) the raid boss's damage belongs to. */
+    val raidWeek: Long = -1,
+    val raidDamage: Float = 0f,
+    /** True once this week's raid boss has fallen and its reward was taken. */
+    val raidClaimed: Boolean = false,
+    val raidsWon: Int = 0,
+    /** Logged gym and home workouts, newest first. */
+    val workouts: List<WorkoutLog> = emptyList(),
+    /** Personal records per lift. */
+    val bests: Map<Lift, LiftBest> = emptyMap(),
+    val useKg: Boolean = false,
+    val remindersOn: Boolean = true,
+    /** Minutes after midnight for the daily reminder. */
+    val reminderMinutes: Int = 18 * 60,
+    val workoutsLogged: Int = 0,
+    val recordsSet: Int = 0,
+    /**
+     * How deep a rep of each move has to go to count, learned from this hero's own range so a
+     * shorter range still scores. Missing moves use the default.
+     */
+    val repEnter: Map<Exercise, Float> = emptyMap(),
+    /** Records for moves the hero added themselves, by [Gym.customKey]. */
+    val customBests: Map<String, LiftBest> = emptyMap(),
+    /** Moves the hero added themselves, newest first. */
+    val customLifts: List<CustomLift> = emptyList(),
+    /** A workout being logged right now, kept so closing the app loses nothing. */
+    val draftLog: List<LogEntry>? = null,
+    /** Seconds of rest the timer starts after each ticked set. */
+    val restSeconds: Int = 90,
 )
 
 /** What a finished battle or training session reports back. */
@@ -264,6 +311,8 @@ data class BattleResult(
     /** Monsters defeated, out of [waves]. */
     val kills: Int = if (won && stage != null) stage.waves.size else 0,
     val waves: Int = stage?.waves?.size ?: 0,
+    /** The rep depth the camera learned for each move during this session. */
+    val repEnter: Map<Exercise, Float> = emptyMap(),
 )
 
 data class RewardSummary(
@@ -285,4 +334,8 @@ data class RewardSummary(
     val newRecord: Boolean = false,
     /** Trophies that became claimable because of this result. */
     val newTrophies: List<Trophy> = emptyList(),
+    /** True when this session took the day past its goal. */
+    val goalMet: Boolean = false,
+    /** Sets this session dealt to the weekly raid boss. */
+    val raidSets: Float = 0f,
 )

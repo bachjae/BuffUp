@@ -31,44 +31,47 @@ object GameData {
 
     private val bossTraits = setOf(SHIFTER, ENRAGE)
 
-    private val goblin = Mob("Couch Goblin", "mob_goblin", HEAVY, "Sit down. Stay a while...")
-    private val imp = Mob("Snooze Imp", "mob_imp", FLYING, "Five more minutes!")
-    private val boar = Mob("Lazy Boar", "mob_boar", ARMORED, "Why stand when you can wallow?")
-    private val rat = Mob("Procrasti-Rat", "mob_rat", SLIPPERY, "We can fight tomorrow.")
-    private val sheep = Mob("Counting Sheep", "mob_sheep", HEAVY, "One... two... zzz.")
+    private val goblin = Mob("Couch Blob", "mob_goblin", HEAVY, "Sit down. Stay a while...")
+    private val imp = Mob("Snooze Pigeon", "mob_imp", FLYING, "Five more minutes!")
+    private val boar = Mob("Lazy Lump", "mob_boar", ARMORED, "Why stand when you can wallow?")
+    private val rat = Mob("Procrasti-Monkey", "mob_rat", SLIPPERY, "We can fight tomorrow.")
+    private val sheep = Mob("Nap Hen", "mob_sheep", HEAVY, "Cluck... two... zzz.")
     private val rabbit = Mob("Rest-Day Rabbit", "mob_rabbit", SLIPPERY, "Every day is rest day.")
-    private val troll = Mob("Sofa Troll", "mob_troll", HEAVY, "NONE SHALL LEAVE THE CUSHIONS.", bossTraits)
+    private val troll = Mob("Sofa Yeti", "mob_troll", HEAVY, "NONE SHALL LEAVE THE CUSHIONS.", bossTraits)
 
     private val bat = Mob("Side-Stitch Bat", "mob_bat", FLYING, "Feel that stitch yet?")
-    private val vampire = Mob("Cramp Vampire", "mob_vampire", FLYING, "Feel that pinch in your side?")
-    private val zombie = Mob("Wobble Zombie", "mob_zombie", HEAVY, "Legs... so... heavy...", setOf(REGEN))
+    private val vampire = Mob("Cramp Ghost", "mob_vampire", FLYING, "Feel that pinch in your side?")
+    private val zombie = Mob("Wobble Zombie Orc", "mob_zombie", HEAVY, "Legs... so... heavy...", setOf(REGEN))
     private val skeleton = Mob("Doom Scroller", "mob_skeleton", ARMORED, "Just one more video...")
-    private val pig = Mob("Snack Pig", "mob_pig", SLIPPERY, "Crunch chips, not abs.", setOf(REGEN))
-    private val mouse = Mob("Cheat-Day Mouse", "mob_mouse", SLIPPERY, "Just one little cheat day.")
+    private val pig = Mob("Snack Pup", "mob_pig", SLIPPERY, "Crunch chips, not abs.", setOf(REGEN))
+    private val mouse = Mob("Cheat-Day Cat", "mob_mouse", SLIPPERY, "Just one little cheat day.")
     private val minotaur = Mob("Lord Lactic", "mob_minotaur", ARMORED, "I AM THE BURN.", bossTraits)
 
     private val sprite = Mob("Sugar Sprite", "mob_sprite", FLYING, "Just one more cookie!")
-    private val wolf = Mob("Doubt Wolf", "mob_wolf", HEAVY, "Nobody will notice if you quit.", setOf(ENRAGE))
-    private val moth = Mob("Moth of Meh", "mob_moth", FLYING, "Meh.")
+    private val wolf = Mob("Doubt Demon", "mob_wolf", HEAVY, "Nobody will notice if you quit.", setOf(ENRAGE))
+    private val moth = Mob("Glub of Meh", "mob_moth", FLYING, "Meh.")
     private val lizard = Mob("Lounge Lizard", "mob_lizard", SLIPPERY, "Why sweat when you can lounge?")
     private val shaman = Mob("Excuse Shaman", "mob_shaman", ARMORED, "The stars say: skip it.", setOf(REGEN))
     private val orc = Mob("Gravity Orc", "mob_orc", HEAVY, "Down is easy. Up is mine.", setOf(GUARD))
-    private val sloth = Mob("Iron Sloth", "mob_franken", SLIPPERY, "SLOW... AND... STEADY... LOSES.", bossTraits + REGEN)
+    private val sloth = Mob("Slowcap King", "mob_franken", SLIPPERY, "SLOW... AND... STEADY... LOSES.", bossTraits + REGEN)
 
-    private val drake = Mob("Frost Drake", "mob_drake", FLYING, "Too cold to train today.", setOf(ENRAGE))
-    private val ogre = Mob("Plateau Ogre", "mob_ogre", HEAVY, "You will never get past me.", setOf(GUARD))
+    private val drake = Mob("Couch Drake", "mob_drake", FLYING, "Too tired to train today.", setOf(ENRAGE))
+    private val ogre = Mob("Plateau Toad", "mob_ogre", HEAVY, "You will never get past me.", setOf(GUARD))
     private val wasp = Mob("Buzz Kill", "mob_wasp", FLYING, "Fun's over.")
-    private val warthog = Mob("Wont Warthog", "mob_warthog", ARMORED, "Won't. Can't. Shan't.", setOf(ENRAGE))
+    private val warthog = Mob("Won't Cactus", "mob_warthog", ARMORED, "Won't. Can't. Shan't.", setOf(ENRAGE))
     private val alien = Mob("Apathy Alien", "mob_alien", SLIPPERY, "Effort is illogical.", setOf(REGEN))
-    private val knight = Mob("Rust Knight", "mob_knight", ARMORED, "I used to train. Once.", setOf(GUARD))
+    private val knight = Mob("Rust Ninja", "mob_knight", ARMORED, "I used to train. Once.", setOf(GUARD))
     private val dragon = Mob("Plateau Dragon", "mob_dragon", FLYING, "NO ONE CLIMBS HIGHER.", bossTraits + GUARD)
 
-    private val ghoul = Mob("Overtime Ghoul", "mob_ghoul", HEAVY, "No time. Never any time.", setOf(REGEN))
-    private val golem = Mob("Grind Golem", "mob_golem", ARMORED, "REST IS A MALFUNCTION.", bossTraits + GUARD)
+    private val ghoul = Mob("Deadline Shark", "mob_ghoul", HEAVY, "No time. Never any time.", setOf(REGEN))
+    private val golem = Mob("Grind King", "mob_golem", ARMORED, "REST IS A MALFUNCTION.", bossTraits + GUARD)
 
-    private val reaper = Mob("Skip-Day Reaper", "mob_reaper", ARMORED, "You missed one. Miss another.", setOf(ENRAGE))
-    private val lunar = Mob("Midnight Lurker", "mob_lunar", FLYING, "Stay up late. Sleep in.", setOf(REGEN))
+    private val reaper = Mob("Skip-Day Squid", "mob_reaper", ARMORED, "You missed one. Miss another.", setOf(ENRAGE))
+    private val lunar = Mob("Midnight Witchling", "mob_lunar", FLYING, "Stay up late. Sleep in.", setOf(REGEN))
     private val titan = Mob("Titan of Tomorrow", "mob_titan", FLYING, "TOMORROW NEVER COMES.", bossTraits + REGEN)
+
+    /** Weekly raid bosses, one a week in turn. */
+    val raidBosses: List<Mob> = listOf(troll, minotaur, sloth, dragon, golem, titan)
 
     /**
      * The story, zone by zone. Each stage lists its monsters in the order they appear; the last
@@ -306,16 +309,16 @@ object GameData {
 
     val relics = listOf(
         Relic(RELIC_GAUNTLETS, "Iron Gauntlets", "r_gauntlets", "Push-ups hit 25% harder", 150),
-        Relic(RELIC_BOOTS, "Quake Boots", "r_boots", "Squats hit 25% harder", 150),
-        Relic(RELIC_BELT, "Ember Belt", "r_belt", "Sit-ups hit 25% harder", 150),
+        Relic(RELIC_BOOTS, "Quake Hammer", "r_boots", "Squats hit 25% harder", 150),
+        Relic(RELIC_BELT, "Ember Crystal", "r_belt", "Sit-ups hit 25% harder", 150),
         Relic(RELIC_BAND, "Storm Band", "r_band", "Jumping jacks hit 25% harder", 150),
-        Relic(RELIC_CHARM, "Heart Charm", "r_charm", "+40 max HP", 200),
-        Relic(RELIC_HOURGLASS, "Combo Hourglass", "r_hourglass", "Combos last 1.5s longer", 250),
-        Relic(RELIC_COIN, "Lucky Coin", "r_coin", "+25% gold from battles", 300),
+        Relic(RELIC_CHARM, "Heart Potion", "r_charm", "+40 max HP", 200),
+        Relic(RELIC_HOURGLASS, "Combo Scroll", "r_hourglass", "Combos last 1.5s longer", 250),
+        Relic(RELIC_COIN, "Lucky Star", "r_coin", "+25% gold from battles", 300),
         Relic(RELIC_WIND, "Second Wind", "r_wind", "Heal twice as much between monsters", 350),
-        Relic(RELIC_LENS, "Focus Lens", "r_lens", "Perfect reps deal double damage", 400),
-        Relic(RELIC_BRACER, "Guard Bracer", "r_bracer", "Monster hits hurt 20% less", 450),
-        Relic(RELIC_DRUM, "War Drum", "r_drum", "Power strikes charge in 6 reps", 500),
+        Relic(RELIC_LENS, "Focus Crystal", "r_lens", "Perfect reps deal double damage", 400),
+        Relic(RELIC_BRACER, "Guard Shield", "r_bracer", "Monster hits hurt 20% less", 450),
+        Relic(RELIC_DRUM, "War Axe", "r_drum", "Skills charge in 9 reps", 500),
         Relic(RELIC_PLATE, "Titan Plate", "r_plate", "+80 max HP", 600),
     )
 
@@ -329,38 +332,29 @@ object GameData {
     // ---- Wardrobe ------------------------------------------------------------------------
     // Index order matches the layer tables in tools/lpc/build.py.
 
-    val bodyNames = listOf("Masculine", "Feminine")
-    val hairNames = listOf("Short", "Long", "Mohawk", "Bob", "Afro", "Spiked", "Pixie", "Curly", "Bald")
+    /** Hero classes by outfit index; each names a set of rendered frames per weapon. */
+    val heroClasses = listOf("knight", "barbarian", "mage", "rogue")
+
+    /** The rendered frames that show [look]: its class holding its weapon. */
+    fun heroStrip(look: HeroLook): String = "${heroClasses[look.outfit.mod(heroClasses.size)]}_w${look.weapon.coerceIn(0, 8)}"
 
     private fun bossOf(zone: Int) = Unlock.Boss(zone * STAGES_PER_ZONE)
 
     val cosmetics: List<Cosmetic> = listOf(
-        Cosmetic("o_tank", Slot.OUTFIT, 0, "Gym Tank", Unlock.Free),
-        Cosmetic("o_gi", Slot.OUTFIT, 1, "Dojo Gi", Unlock.Level(3)),
-        Cosmetic("o_sweater", Slot.OUTFIT, 2, "Cozy Sweater", Unlock.Gold(120)),
-        Cosmetic("o_armor", Slot.OUTFIT, 3, "Knight Plate", bossOf(1)),
-        Cosmetic("o_leather", Slot.OUTFIT, 4, "Leather Armor", Unlock.Gold(200)),
-        Cosmetic("o_ninja", Slot.OUTFIT, 5, "Shadow Garb", bossOf(3)),
-        Cosmetic("o_champ", Slot.OUTFIT, 6, "Champion Gold", bossOf(6)),
-
-        Cosmetic("a_none", Slot.ACCESSORY, 0, "None", Unlock.Free),
-        Cosmetic("a_band", Slot.ACCESSORY, 1, "Headband", Unlock.Free),
-        Cosmetic("a_bandana", Slot.ACCESSORY, 2, "Bandana", Unlock.Gold(60)),
-        Cosmetic("a_cap", Slot.ACCESSORY, 3, "Leather Cap", Unlock.Gold(100)),
-        Cosmetic("a_crown", Slot.ACCESSORY, 4, "Titan Crown", bossOf(6)),
-        Cosmetic("a_helm", Slot.ACCESSORY, 5, "Horned Helm", bossOf(1)),
-        Cosmetic("a_hood", Slot.ACCESSORY, 6, "Shadow Hood", Unlock.Level(5)),
-        Cosmetic("a_wizard", Slot.ACCESSORY, 7, "Wizard Hat", Unlock.Level(10)),
+        Cosmetic("o_tank", Slot.OUTFIT, 0, "Knight", Unlock.Free),
+        Cosmetic("o_gi", Slot.OUTFIT, 1, "Barbarian", Unlock.Free),
+        Cosmetic("o_sweater", Slot.OUTFIT, 2, "Mage", Unlock.Free),
+        Cosmetic("o_armor", Slot.OUTFIT, 3, "Rogue", Unlock.Free),
 
         Cosmetic("w_fists", Slot.WEAPON, 0, "Bare Fists", Unlock.Free),
         Cosmetic("w_dagger", Slot.WEAPON, 1, "Dagger", Unlock.Free, "Push-ups +10% damage"),
         Cosmetic("w_sword", Slot.WEAPON, 2, "Longsword", Unlock.Level(2), "Combos last 0.5s longer"),
-        Cosmetic("w_axe", Slot.WEAPON, 3, "War Axe", Unlock.Gold(250), "Squats +10% damage"),
-        Cosmetic("w_mace", Slot.WEAPON, 4, "Mace", Unlock.Level(4), "Sit-ups +10% damage"),
+        Cosmetic("w_axe", Slot.WEAPON, 3, "Hand Axe", Unlock.Gold(250), "Squats +10% damage"),
+        Cosmetic("w_mace", Slot.WEAPON, 4, "Great Axe", bossOf(3), "Sit-ups +10% damage"),
         Cosmetic("w_staff", Slot.WEAPON, 5, "Storm Staff", bossOf(2), "Jumping jacks +10% damage"),
-        Cosmetic("w_saber", Slot.WEAPON, WEAPON_SABER, "Saber", Unlock.Level(8), "All moves +5% damage"),
-        Cosmetic("w_flail", Slot.WEAPON, WEAPON_FLAIL, "Flail", bossOf(4), "Power strikes hit 4x instead of 3x"),
-        Cosmetic("w_scythe", Slot.WEAPON, WEAPON_SCYTHE, "Reaper Scythe", bossOf(5), "Power strikes heal 5% HP"),
+        Cosmetic("w_saber", Slot.WEAPON, WEAPON_SABER, "Greatsword", bossOf(1), "All moves +5% damage"),
+        Cosmetic("w_flail", Slot.WEAPON, WEAPON_FLAIL, "Siege Crossbow", bossOf(4), "Skills hit 2.5x instead of 2x"),
+        Cosmetic("w_scythe", Slot.WEAPON, WEAPON_SCYTHE, "Healing Wand", bossOf(5), "Skills heal 5% HP"),
     )
 
     fun cosmetics(slot: Slot): List<Cosmetic> = cosmetics.filter { it.slot == slot }
@@ -411,5 +405,10 @@ object GameData {
         Trophy("stars_60", "Star Collector", "Earn 60 stars", "ic_star", 60, 300) { it.stageStars.values.sum() },
         Trophy("gauntlet_10", "Gauntlet Runner", "Reach wave 10 in the Gauntlet", "ic_tower", 10, 150) { it.bestGauntlet },
         Trophy("gauntlet_25", "Last One Standing", "Reach wave 25 in the Gauntlet", "ic_tower", 25, 600) { it.bestGauntlet },
+        Trophy("log_1", "Gym Rat", "Log a workout", "ic_dumbbell", 1, 50) { it.workoutsLogged },
+        Trophy("log_25", "Regular", "Log 25 workouts", "ic_dumbbell", 25, 400) { it.workoutsLogged },
+        Trophy("pr_10", "Record Breaker", "Set 10 personal records", "ic_up", 10, 300) { it.recordsSet },
+        Trophy("raid_1", "Raid Leader", "Defeat a weekly raid boss", "ic_skull", 1, 150) { it.raidsWon },
+        Trophy("raid_8", "Warlord", "Defeat 8 weekly raid bosses", "ic_skull", 8, 1000) { it.raidsWon },
     )
 }

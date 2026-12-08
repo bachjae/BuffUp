@@ -21,7 +21,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,6 +67,7 @@ import com.buffup.app.ui.theme.Palette
 import com.buffup.app.ui.theme.color
 import com.buffup.app.ui.theme.pixel
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /** Horizontal position of each stage on the winding path, as a -1..1 bias. */
 private val PATH = listOf(-0.5f, 0.05f, 0.55f, 0.1f, -0.45f, 0f, 0.5f)
@@ -110,6 +120,8 @@ fun AdventureScreen(save: GameSave, onStage: (Stage) -> Unit) {
                         StageNode(
                             save, GameData.stage(id),
                             bias = PATH[i % PATH.size],
+                            prevBias = if (i > 0) PATH[(i - 1) % PATH.size] else null,
+                            ground = GROUND[zone.art] ?: DefaultGround,
                             nextBias = if (i < GameData.STAGES_PER_ZONE - 1) PATH[(i + 1) % PATH.size] else null,
                             isCurrent = id == current.id,
                             onStage = onStage,
@@ -122,30 +134,58 @@ fun AdventureScreen(save: GameSave, onStage: (Stage) -> Unit) {
     }
 }
 
+/** The terrain each zone's stretch of the map is painted in, matching its backdrop. */
+private val GROUND = mapOf(
+    "zone_meadow" to Color(0xFF5B9A48), "zone_cavern" to Color(0xFF3A3152), "zone_mountain" to Color(0xFF8E6238),
+    "zone_cliffs" to Color(0xFF5B7A4E), "zone_works" to Color(0xFF4D3D35), "zone_crypt" to Color(0xFF3B3A55),
+)
+private val DefaultGround = Color(0xFF4A5A7A)
+private val Road = Color(0xFFE9C987)
+private val NodeWidth = 150.dp
+private val NodeTop = 10.dp
+
 @Composable
 private fun StageNode(
-    save: GameSave, stage: Stage, bias: Float, nextBias: Float?, isCurrent: Boolean, onStage: (Stage) -> Unit,
+    save: GameSave, stage: Stage, bias: Float, prevBias: Float?, nextBias: Float?, ground: Color,
+    isCurrent: Boolean, onStage: (Stage) -> Unit,
 ) {
     val unlocked = save.isUnlocked(stage.id)
     val stars = save.stageStars[stage.id] ?: 0
     val tile = if (stage.isBoss) 92.dp else 76.dp
-    Box(Modifier.fillMaxWidth().height(136.dp).padding(horizontal = 16.dp)) {
-        if (nextBias != null) {
-            // A trail of stepping stones to the next stage.
-            Canvas(Modifier.matchParentSize()) {
-                val dot = 7.dp.toPx()
-                val from = Offset(size.width / 2 * (1 + bias), size.height * 0.96f)
-                val to = Offset(size.width / 2 * (1 + nextBias), size.height * 1.02f)
-                val color = if (stars > 0) Palette.Gold else Palette.PanelLo
-                for (n in 0..6) {
-                    val p = from + (to - from) * (n / 6f)
-                    drawRect(Palette.Ink, Offset(p.x - dot / 2 - 2, p.y - dot / 2 - 2), Size(dot + 4, dot + 4))
-                    drawRect(color, Offset(p.x - dot / 2, p.y - dot / 2), Size(dot, dot))
-                }
+    Box(
+        Modifier.fillMaxWidth().height(136.dp).drawBehind {
+            drawRect(ground)
+            // Tufts of grass, pebbles and shadows scattered the same way every time.
+            val rnd = Random(stage.id * 7919)
+            repeat(14) {
+                val c = if (rnd.nextBoolean()) lerp(ground, Color.White, 0.12f) else lerp(ground, Palette.Ink, 0.22f)
+                val w = (6 + rnd.nextInt(16)).dp.toPx()
+                drawOval(c, Offset(rnd.nextFloat() * size.width, rnd.nextFloat() * size.height), Size(w, w * 0.45f))
+            }
+        }.padding(horizontal = 16.dp),
+    ) {
+        // A winding road through the stages: in from the stage above, out to the one below.
+        Canvas(Modifier.matchParentSize()) {
+            fun x(b: Float) = (size.width - NodeWidth.toPx()) / 2 * (1 + b) + NodeWidth.toPx() / 2
+            val centre = Offset(x(bias), NodeTop.toPx() + tile.toPx() / 2)
+            val road = Path().apply {
+                moveTo(if (prevBias != null) (x(prevBias) + centre.x) / 2 else centre.x, 0f)
+                lineTo(centre.x, centre.y)
+                if (nextBias != null) lineTo((x(nextBias) + centre.x) / 2, size.height)
+            }
+            val done = stars > 0
+            drawPath(road, Palette.Ink.copy(alpha = 0.35f), style = Stroke(26.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(road, lerp(Road, Palette.Ink, 0.55f), style = Stroke(21.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(road, if (done || isCurrent) Road else lerp(Road, ground, 0.55f), style = Stroke(16.dp.toPx(), join = StrokeJoin.Round))
+            if (done) {
+                drawPath(
+                    road, Color.White.copy(alpha = 0.55f),
+                    style = Stroke(3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 9.dp.toPx())), cap = StrokeCap.Round),
+                )
             }
         }
         Column(
-            Modifier.align(BiasAlignment(bias, 0f)).width(150.dp)
+            Modifier.align(BiasAlignment(bias, -1f)).padding(top = NodeTop).width(NodeWidth)
                 .clickable(enabled = unlocked, role = Role.Button, onClickLabel = "Fight ${stage.mob.name}") { onStage(stage) },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -187,7 +227,14 @@ private fun StageNode(
  * effective, down for resisted.
  */
 @Composable
-fun ExercisePicker(selected: Exercise, onSelect: (Exercise) -> Unit, modifier: Modifier = Modifier, type: MonsterType? = null) {
+fun ExercisePicker(
+    selected: Exercise,
+    onSelect: (Exercise) -> Unit,
+    modifier: Modifier = Modifier,
+    type: MonsterType? = null,
+    /** A word on the selected tile, such as whether the camera picked it. */
+    badge: String? = null,
+) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Exercise.entries.forEach { ex ->
             val on = ex == selected
@@ -202,6 +249,9 @@ fun ExercisePicker(selected: Exercise, onSelect: (Exercise) -> Unit, modifier: M
                     1.5f -> Sprite("ic_up", Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp))
                     0.5f -> Sprite("ic_down", Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp))
                     else -> Unit
+                }
+                if (on && badge != null) {
+                    Label(badge, pixel(9.sp, Palette.Text), Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp), maxLines = 1, outline = Palette.Ink)
                 }
             }
         }

@@ -172,7 +172,7 @@ fun ResultScreen(
                     listOfNotNull(
                         "$totalReps REPS",
                         "${result.perfects} PERFECT".takeIf { result.perfects > 0 },
-                        "${result.powerStrikes} POWER".takeIf { result.powerStrikes > 0 },
+                        "${result.powerStrikes} SKILLS".takeIf { result.powerStrikes > 0 },
                     ).joinToString("  ·  "),
                     pixel(17.sp), maxLines = 1, outline = Palette.Ink,
                 )
