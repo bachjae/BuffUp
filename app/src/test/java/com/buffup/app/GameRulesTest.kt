@@ -29,6 +29,7 @@ import com.buffup.app.game.Gym.trend
 import com.buffup.app.game.Gym.lastSets
 import com.buffup.app.game.Gym
 import com.buffup.app.game.Daily.withWork
+import com.buffup.app.game.Daily.withGoal
 import com.buffup.app.game.Daily.goalMet
 import com.buffup.app.game.Daily.frozenThrough
 import com.buffup.app.game.Daily.currentStreak
@@ -889,11 +890,77 @@ class GameRulesTest {
         val fight = BattleState(BattleConfig.from(GameSave(), GameData.stage(1))).tick(5000, true)
         val ex = fight.type.weak
         val hit = fight.rep(ex, false)
-        val undone = hit.undoRep(ex)
+        val undone = hit.undoRep()
         assertEquals(0, undone.totalReps)
         assertEquals(fight.monsterHp, undone.monsterHp)
-        assertEquals(undone, undone.undoRep(ex)) // only the latest rep, once
-        assertEquals(fight, fight.undoRep(ex)) // nothing to take back
+        assertEquals(undone, undone.undoRep()) // only the latest rep, once
+        assertEquals(fight, fight.undoRep()) // nothing to take back
         assertEquals(1, undone.rep(ex, false).totalReps)
+    }
+
+    // ---- Second overhaul -------------------------------------------------------------------
+
+    @Test fun takingBackARepUndoesThatMoveEvenAfterSwitching() {
+        val fight = duel(MonsterType.ARMORED)
+        val pushed = fight.rep(Exercise.PUSHUP, true)
+        // The camera has since moved on to squats; the rep taken back is still the push-up.
+        val undone = pushed.tick(200, true).undoRep()
+        assertEquals(0, undone.reps[Exercise.PUSHUP])
+        assertEquals(null, undone.reps[Exercise.SQUAT])
+        assertEquals(0, undone.perfects)
+        assertEquals(fight.monsterHp, undone.monsterHp)
+        assertEquals(0, undone.totalDamage)
+    }
+
+    @Test fun takingBackARepUndoesItsDodgeProgressAndSkill() {
+        val s = fight()
+        val windup = s.tick(s.monster.attackIntervalMs, true)
+        val w = windup.windup!!
+        val dodging = windup.rep(w.dodge, false)
+        assertEquals(1, dodging.windup!!.done)
+        assertEquals(0, dodging.undoRep().windup!!.done)
+
+        // A power strike taken back gives the full meter back rather than wasting it.
+        val ready = fight().copy(power = BattleConfig.POWER_MAX)
+        val strike = ready.rep(Exercise.SQUAT, false)
+        assertEquals(1, strike.powerStrikes)
+        val back = strike.undoRep()
+        assertEquals(0, back.powerStrikes)
+        assertTrue(back.powerReady)
+        assertEquals(ready.stunMs, back.stunMs)
+    }
+
+    @Test fun loweringTheGoalPastTodaysWorkCountsTheDay() {
+        val day = 200L
+        val s = GameSave(goalSets = 8, streak = 3, lastActiveDay = day - 1).withWork(day, 5f)
+        assertEquals(day - 1, s.lastActiveDay) // 5 of 8: not yet
+        val lowered = s.withGoal(4, day)
+        assertTrue(lowered.goalMet(day))
+        assertEquals(day, lowered.lastActiveDay)
+        assertEquals(4, lowered.streak)
+        assertEquals("the streak survives midnight", 4, lowered.currentStreak(day + 1))
+        // Raising it again changes nothing already earned, and setting it twice counts once.
+        assertEquals(4, lowered.withGoal(8, day).withGoal(4, day).streak)
+    }
+
+    @Test fun oneMiscountedTestMoveIsPulledInLine() {
+        val full = Difficulty.complete(mapOf(Exercise.PUSHUP to 8, Exercise.SQUAT to 12, Exercise.SITUP to 10, Exercise.JACK to 2))
+        assertTrue("a jack test the camera mostly missed", full.getValue(Exercise.JACK) >= 6)
+        // Real differences between moves are kept.
+        val strong = Difficulty.complete(mapOf(Exercise.PUSHUP to 30, Exercise.SQUAT to 30, Exercise.SITUP to 20, Exercise.JACK to 40))
+        assertEquals(30, strong[Exercise.PUSHUP])
+        assertEquals(40, strong[Exercise.JACK])
+    }
+
+    @Test fun cardioChartsOneMeasure() {
+        val run = { d: Float, s: Int -> LogEntry(Lift.RUN, listOf(LiftSet(seconds = s, distance = d))) }
+        val save = GameSave(workouts = listOf(
+            com.buffup.app.game.WorkoutLog(3, listOf(run(3.1f, 1800))),
+            com.buffup.app.game.WorkoutLog(2, listOf(run(0f, 2400))),
+            com.buffup.app.game.WorkoutLog(1, listOf(run(2.5f, 1500))),
+        ))
+        assertEquals(listOf(1L to 2.5f, 3L to 3.1f), save.trend(Lift.RUN))
+        val timed = GameSave(workouts = listOf(com.buffup.app.game.WorkoutLog(1, listOf(run(0f, 1800)))))
+        assertEquals(listOf(1L to 30f), timed.trend(Lift.RUN))
     }
 }

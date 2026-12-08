@@ -50,9 +50,25 @@ class RepCounter(val exercise: Exercise, enter: Float = ENTER) {
     private var nearPeak = 0f
     private var nearActive = false
     private val misses = ArrayDeque<Pair<Long, Float>>()
+    /** When this move's posture was last seen, so a long gap starts the rep afresh. */
+    private var seenAt = Long.MIN_VALUE / 2
 
-    fun update(frame: PoseFrame?, nowMs: Long): RepUpdate {
+    /**
+     * Reads one frame. [learn] lets short reps teach the enter line and count; it should only be
+     * on for the move actually being done, or a squat's forward arm swing teaches the jumping
+     * jack counter that half a jack is a jack.
+     */
+    fun update(frame: PoseFrame?, nowMs: Long, learn: Boolean = true): RepUpdate {
         val raw = frame?.let { depth(it) } ?: return RepUpdate(tracking = false, progress = level())
+        if (nowMs - seenAt > RESET_GAP_MS) {
+            // Back after leaving the frame or changing posture: whatever half-done rep was in
+            // progress is gone, so it can't finish as a phantom rep now.
+            smoothed = raw
+            active = false
+            nearActive = false
+            nearPeak = 0f
+        }
+        seenAt = nowMs
         smoothed += SMOOTHING * (raw - smoothed)
         // Rest follows the lowest point quickly and creeps back up slowly, so a held rep
         // barely moves it but a new resting posture is picked up within a few seconds.
@@ -71,12 +87,13 @@ class RepCounter(val exercise: Exercise, enter: Float = ENTER) {
                 peak = d
                 enteredAt = nowMs
                 nearActive = false
+                nearPeak = 0f
             } else if (d >= MIN_ENTER - NEAR_MARGIN) {
                 nearActive = true
                 nearPeak = maxOf(nearPeak, d)
             } else if (nearActive && d <= EXIT) {
                 nearActive = false
-                if (learnFrom(nearPeak, nowMs) && nowMs - lastRepAt >= MIN_GAP_MS) {
+                if (learn && learnFrom(nearPeak, nowMs) && nowMs - lastRepAt >= MIN_GAP_MS) {
                     completed = true
                     lastRepAt = nowMs
                 }
@@ -259,6 +276,8 @@ class RepCounter(val exercise: Exercise, enter: Float = ENTER) {
         const val SMOOTHING = 0.6f
         const val MIN_HOLD_MS = 150L
         const val MIN_GAP_MS = 250L
+        /** Out of view this long and a half-done rep is dropped. */
+        const val RESET_GAP_MS = 1_000L
         /** Shoulder-hip-knee angle below which the body is folded, not a push-up plank. */
         const val PLANK_MIN_DEG = 145f
         /** Share of a bone's length that must run vertically for it to count as upright. */

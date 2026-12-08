@@ -30,6 +30,8 @@ data class Hit(
     val open: Boolean = false,
     /** The bonus for finishing a called combo, not a rep of its own. */
     val bonus: Boolean = false,
+    /** The move that landed it; null for a combo bonus. */
+    val exercise: Exercise? = null,
 ) {
     val weak: Boolean get() = effect > 0
     val resisted: Boolean get() = effect < 0
@@ -49,6 +51,31 @@ data class Windup(
 ) {
     val timeLeft: Float get() = (leftMs.toFloat() / totalMs).coerceIn(0f, 1f)
 }
+
+/**
+ * What the latest rep changed, so a miscounted one can be taken back exactly: the move it was
+ * counted as, and everything it touched besides the rep count.
+ */
+data class RepUndo(
+    val exercise: Exercise,
+    val perfect: Boolean,
+    /** Damage it dealt, plus a called combo's bonus if it finished one. */
+    val damage: Int,
+    val healed: Int,
+    val power: Int,
+    val strike: Boolean,
+    val bestCombo: Int,
+    val windup: Windup?,
+    val counter: Boolean,
+    val dodges: Int,
+    val stunMs: Long,
+    val ward: Boolean,
+    val shield: Int,
+    val openMs: Long,
+    val guardBreaks: Int,
+    val call: Call?,
+    val callsWon: Int,
+)
 
 /** One part of a called combo: [reps] of [move]. */
 data class CallStep(val move: Exercise, val reps: Int)
@@ -230,8 +257,8 @@ data class BattleState(
     val restMs: Long = 0,
     /** The phase to return to when a pause ends. */
     val pausedFrom: BattlePhase = BattlePhase.FIGHT,
-    /** True right after a rep, so a miscount can be taken back once. */
-    val undoable: Boolean = false,
+    /** The latest rep, kept so a miscount can be taken back once. Null when there is none. */
+    val undo: RepUndo? = null,
     /** The big attack being wound up, if any. */
     val windup: Windup? = null,
     val dodges: Int = 0,
@@ -276,6 +303,8 @@ data class BattleState(
     /** True while a broken guard leaves the monster open to bigger hits. */
     val open: Boolean get() = openMs > 0
     val stunned: Boolean get() = stunMs > 0
+    /** True right after a rep, so a miscount can be taken back once. */
+    val undoable: Boolean get() = undo != null
     val shieldMax: Int get() = config.shieldOf(monster)
     /** Seconds until a shape-shifter changes type, or null if it never does. */
     val shiftInSeconds: Int?
@@ -461,7 +490,12 @@ data class BattleState(
             power = if (strike) 0 else (power + 1).coerceAtMost(config.powerMax),
             powerStrikes = powerStrikes + if (strike) 1 else 0,
             regenCarry = 0f,
-            undoable = true,
+            undo = RepUndo(
+                exercise = exercise, perfect = perfect, damage = damage, healed = (heroHp + healed).coerceAtMost(config.heroMaxHp) - heroHp,
+                power = power, strike = strike, bestCombo = bestCombo, windup = this.windup, counter = counter,
+                dodges = dodges, stunMs = stunMs, ward = ward, shield = shield, openMs = openMs,
+                guardBreaks = guardBreaks, call = call, callsWon = callsWon,
+            ),
             lastHit = Hit(
                 seq = (lastHit?.seq ?: 0) + 1,
                 damage = damage,
@@ -472,6 +506,7 @@ data class BattleState(
                 counter = counter,
                 skill = skill,
                 open = opened,
+                exercise = exercise,
             ),
             windup = windup,
             dodges = dodges + if (counter) 1 else 0,
@@ -495,6 +530,7 @@ data class BattleState(
         val bonus = (monster.maxHp * BattleConfig.CALL_BONUS).roundToInt().coerceAtLeast(1)
         val hp = (monsterHp - bonus).coerceAtLeast(0)
         return copy(
+            undo = undo?.copy(damage = undo.damage + (monsterHp - hp)),
             call = null,
             callsWon = callsWon + 1,
             monsterHp = hp,
@@ -505,9 +541,10 @@ data class BattleState(
 
     /** The monster fell: either the stage is won, or the next one steps up after a breather. */
     private fun afterKill(): BattleState {
-        if (wave == config.waves.lastIndex) return copy(kills = kills + 1, phase = BattlePhase.WON)
+        if (wave == config.waves.lastIndex) return copy(kills = kills + 1, phase = BattlePhase.WON, undo = null)
         val up = config.waves[wave + 1]
         return copy(
+            undo = null,
             kills = kills + 1,
             wave = wave + 1,
             monsterHp = up.maxHp,
@@ -529,19 +566,47 @@ data class BattleState(
 
     /**
      * Takes back the last rep when the camera counted one that wasn't done: the count drops by
-     * one, the monster gets its health back and the combo breaks. Only the latest rep, once.
+     * one, and everything the rep did is put back as it was (the monster's health, the power
+     * meter, progress on a dodge or a called combo, a skill's effect). Clocks keep running, and
+     * the combo breaks. Only the latest rep, once, and never the one that felled a monster.
      */
-    fun undoRep(exercise: Exercise): BattleState {
-        val had = reps[exercise] ?: 0
-        if (phase != BattlePhase.FIGHT || !undoable || had <= 0) return this
-        val damage = lastHit?.damage ?: 0
+    fun undoRep(): BattleState {
+        val u = undo ?: return this
+        val had = reps[u.exercise] ?: 0
+        if (phase != BattlePhase.FIGHT || had <= 0) return this
+        // Time has passed since the rep: timers that it cleared come back with that time spent.
+        val since = sinceLastRepMs
+        val windupBack = when {
+            u.windup == null -> windup
+            windup == null -> u.windup.copy(leftMs = (u.windup.leftMs - since).coerceAtLeast(BattleConfig.REACT_MS))
+            else -> windup.copy(done = u.windup.done)
+        }
+        val callBack = when {
+            u.call == null -> call
+            call == null -> u.call.copy(leftMs = (u.call.leftMs - since).coerceAtLeast(BattleConfig.CALL_GRACE_MS))
+            else -> call.copy(step = u.call.step, done = u.call.done)
+        }
         return copy(
-            reps = reps + (exercise to had - 1),
-            monsterHp = (monsterHp + damage).coerceAtMost(monster.maxHp),
-            totalDamage = (totalDamage - damage).coerceAtLeast(0),
+            reps = reps + (u.exercise to had - 1),
+            perfects = (perfects - if (u.perfect) 1 else 0).coerceAtLeast(0),
+            monsterHp = (monsterHp + u.damage).coerceAtMost(monster.maxHp),
+            totalDamage = (totalDamage - u.damage).coerceAtLeast(0),
+            heroHp = (heroHp - u.healed).coerceAtLeast(1),
             combo = 0,
-            power = (power - 1).coerceAtLeast(0),
-            undoable = false,
+            bestCombo = u.bestCombo,
+            power = u.power,
+            powerStrikes = (powerStrikes - if (u.strike) 1 else 0).coerceAtLeast(0),
+            windup = windupBack,
+            dodges = u.dodges,
+            stunMs = if (u.strike && u.exercise == Exercise.SQUAT) (u.stunMs - since).coerceAtLeast(0) else stunMs,
+            ward = if (u.strike && u.exercise == Exercise.JACK) u.ward else ward,
+            // A guard that was up before the rep goes back up as it was, broken or chipped.
+            shield = if (u.shield > 0) u.shield else shield,
+            openMs = if (u.shield > 0) u.openMs else openMs,
+            guardBreaks = u.guardBreaks,
+            call = callBack,
+            callsWon = u.callsWon,
+            undo = null,
         )
     }
 

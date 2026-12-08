@@ -45,7 +45,10 @@ class ExerciseDetector(start: Exercise? = null, enter: Map<Exercise, Float> = em
     private val pending = mutableMapOf<Exercise, MutableList<Pair<Long, Boolean>>>()
 
     fun update(frame: PoseFrame?, nowMs: Long): DetectorUpdate {
-        val updates = counters.mapValues { (_, c) -> c.update(frame, nowMs) }
+        // Only the move being done may learn a shorter range. Before the first rep, or while the
+        // move is only suggested, any move may, so a short first rep can still pick it.
+        val learner = current.takeIf { confirmed || pinned }
+        val updates = counters.mapValues { (ex, c) -> c.update(frame, nowMs, learn = learner == null || ex == learner) }
         val tracking = updates.values.any { it.tracking }
         var switched = false
         val reps = mutableListOf<Boolean>()

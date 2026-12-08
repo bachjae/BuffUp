@@ -40,13 +40,33 @@ object Difficulty {
      * was counted, is estimated from how the others compare with the defaults.
      */
     fun complete(measured: Map<Exercise, Int>): Map<Exercise, Int> {
-        val known = measured.filterValues { it > 0 }
+        val known = trimmed(measured.filterValues { it > 0 })
         if (known.isEmpty()) return DEFAULT
         val factor = known.map { (ex, n) -> n.toFloat() / DEFAULT.getValue(ex) }.average().toFloat()
         return Exercise.entries.associateWith { ex ->
             (known[ex] ?: (DEFAULT.getValue(ex) * factor).roundToInt()).coerceIn(MIN_REPS, MAX_REPS)
         }
     }
+
+    /**
+     * Pulls in a result far out of line with the others. When the camera loses someone for most
+     * of one 30-second test, that move would otherwise count as a whole set every few reps, its
+     * reps would hit far too hard and pay far too much. With three or more moves measured, each
+     * is kept within [OUTLIER_FACTOR] times of the typical one, measured against the defaults.
+     */
+    private fun trimmed(known: Map<Exercise, Int>): Map<Exercise, Int> {
+        if (known.size < 3) return known
+        val ratios = known.map { (ex, n) -> n.toFloat() / DEFAULT.getValue(ex) }.sorted()
+        val mid = ratios.size / 2
+        val median = if (ratios.size % 2 == 1) ratios[mid] else (ratios[mid - 1] + ratios[mid]) / 2
+        return known.mapValues { (ex, n) ->
+            val base = DEFAULT.getValue(ex)
+            n.coerceIn((base * median / OUTLIER_FACTOR).roundToInt(), (base * median * OUTLIER_FACTOR).roundToInt().coerceAtLeast(1))
+        }
+    }
+
+    /** How far one move's test may stray from the typical one before it is pulled in. */
+    const val OUTLIER_FACTOR = 3f
 
     /** Reps of [ex] from the fitness test, or the default for an untested hero. */
     fun GameSave.tested(ex: Exercise): Int = (fitness[ex] ?: DEFAULT.getValue(ex)).coerceIn(MIN_REPS, MAX_REPS)
