@@ -134,18 +134,15 @@ fun HomeScreen(
                 Counter("ic_coin", "${save.gold}", color = Palette.Gold)
             }
 
-            // One row of shortcuts under the HUD keeps the scene itself clear on any screen size.
+            // Two shortcuts under the HUD, badged only when there is a reward to collect. The
+            // other fights sit under "Next fight", so the scene stays clear.
             Row(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 8.dp, end = 8.dp, top = 60.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
-                val slot = Modifier.weight(1f)
+                val slot = Modifier.width(72.dp)
                 Bubble("ic_check", "Quests", slot, alert = quests.any { save.canClaim(it) }) { showQuests = true }
-                Bubble("ic_skull", "Daily", slot, alert = !save.dailyBossDone(today)) { onStage(daily) }
-                Bubble("ic_target", "Train", slot) { showTraining = true }
-                Bubble("ic_tower", "Gauntlet", slot, locked = !save.gauntletUnlocked()) {
-                    if (save.gauntletUnlocked()) onGauntlet() else showLocked = true
-                }
                 Bubble("ic_trophy", "Trophies", slot, alert = GameData.trophies.any { save.canClaim(it) }) { showTrophies = true }
             }
 
@@ -177,10 +174,21 @@ fun HomeScreen(
             if (!save.calibrated) CalibrateCard(actions.fitnessTest)
             SectionTitle("Next fight", color = Palette.Red)
             StageCard(save, stage, onStage)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val dailyDone = save.dailyBossDone(today)
+                PixelButton(
+                    "DAILY", { onStage(daily) }, Modifier.weight(1f),
+                    color = if (dailyDone) Palette.PanelHi else Palette.Red, icon = if (dailyDone) "ic_check" else "ic_skull", height = 44.dp, fontSize = 14,
+                )
+                PixelButton(
+                    "GAUNTLET", { if (save.gauntletUnlocked()) onGauntlet() else showLocked = true }, Modifier.weight(1f),
+                    color = Palette.PanelHi, icon = if (save.gauntletUnlocked()) "ic_tower" else "ic_lock", height = 44.dp, fontSize = 14,
+                )
+                PixelButton("TRAIN", { showTraining = true }, Modifier.weight(0.8f), color = Palette.PanelHi, icon = "ic_target", height = 44.dp, fontSize = 14)
+            }
             SectionTitle("Weekly raid", color = Palette.Purple)
             RaidCard(save, today, actions.claimRaid)
-            SectionTitle("This week", color = Palette.Cyan)
-            WeekStrip(save, today)
+            // The week's chart lives on the Hero tab; Home keeps to what to do today.
             Spacer(Modifier.height(4.dp))
         }
     }
