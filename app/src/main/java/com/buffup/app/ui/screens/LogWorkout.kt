@@ -5,6 +5,10 @@ package com.buffup.app.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,86 +130,95 @@ fun LogWorkoutScreen(
 
     BackHandler(onBack = onClose)
 
-    Column(Modifier.fillMaxSize().gameBackground()) {
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton("ic_back", "Back", onClose, Modifier.size(44.dp))
-            Label("LOG WORKOUT", pixel(22.sp), Modifier.weight(1f).padding(start = 4.dp), maxLines = 1)
-            Label("${setsText(total)} SETS", pixel(18.sp, if (total > 0) Palette.Lime else Palette.TextDim), maxLines = 1)
-            if (entries.isNotEmpty()) {
-                Spacer(Modifier.width(4.dp))
-                IconButton("ic_delete", "Discard workout", { discarding = true }, Modifier.size(40.dp), tint = Palette.TextDim)
-            }
-            Spacer(Modifier.width(4.dp))
-        }
-
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (entries.isEmpty()) {
-                Panel(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Sprite("ic_dumbbell", Modifier.align(Alignment.CenterHorizontally).size(44.dp), tint = Palette.Lime)
-                    Spacer(Modifier.height(8.dp))
-                    Label("WHAT DID YOU TRAIN?", pixel(19.sp), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1)
-                    BodyText(
-                        "Gym lifts, runs, planks: every working set counts toward today's goal, levels your hero and hits the raid boss.",
-                        Modifier.fillMaxWidth().padding(top = 4.dp), align = TextAlign.Center, size = 13,
-                    )
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().gameBackground()) {
+            Row(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton("ic_back", "Back", onClose, Modifier.size(44.dp))
+                Label("LOG WORKOUT", pixel(22.sp), Modifier.weight(1f).padding(start = 4.dp), maxLines = 1)
+                Label("${setsText(total)} SETS", pixel(18.sp, if (total > 0) Palette.Lime else Palette.TextDim), maxLines = 1)
+                if (entries.isNotEmpty()) {
+                    Spacer(Modifier.width(4.dp))
+                    IconButton("ic_delete", "Discard workout", { discarding = true }, Modifier.size(40.dp), tint = Palette.TextDim)
                 }
-                val recent = save.recentMoves().take(6)
-                if (recent.isNotEmpty()) {
-                    SectionTitle("Repeat a recent move")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        recent.forEach { move -> MoveChip(move.label, move.stat) { entries += freshEntry(save, move.lift, move.custom) } }
+                Spacer(Modifier.width(4.dp))
+            }
+
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (entries.isEmpty()) {
+                    Panel(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Sprite("ic_dumbbell", Modifier.align(Alignment.CenterHorizontally).size(44.dp), tint = Palette.Lime)
+                        Spacer(Modifier.height(8.dp))
+                        Label("WHAT DID YOU TRAIN?", pixel(19.sp), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1)
+                        BodyText(
+                            "Gym lifts, runs, planks: every working set counts toward today's goal, levels your hero and hits the raid boss.",
+                            Modifier.fillMaxWidth().padding(top = 4.dp), align = TextAlign.Center, size = 13,
+                        )
+                    }
+                    val recent = save.recentMoves().take(6)
+                    if (recent.isNotEmpty()) {
+                        SectionTitle("Repeat a recent move")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            recent.forEach { move -> MoveChip(move.label, move.stat) { entries += freshEntry(save, move.lift, move.custom) } }
+                        }
                     }
                 }
+                entries.forEachIndexed { i, entry ->
+                    EntryCard(
+                        entry, kg, save,
+                        onChange = { entries[i] = it },
+                        onRemove = { entries.removeAt(i) },
+                        onTicked = { restLeft = save.restSeconds },
+                    )
+                }
+                PixelButton(
+                    "ADD EXERCISE", { picking = true }, Modifier.fillMaxWidth(),
+                    color = Palette.PanelHi, icon = "ic_add", height = 48.dp, fontSize = 17,
+                )
+                if (entries.isEmpty() && save.workouts.isNotEmpty()) {
+                    SectionTitle("Past workouts")
+                    save.workouts.take(PAST_SHOWN).forEachIndexed { i, w -> PastWorkoutRow(w, kg) { editing = i } }
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            entries.forEachIndexed { i, entry ->
-                EntryCard(
-                    entry, kg, save,
-                    onChange = { entries[i] = it },
-                    onRemove = { entries.removeAt(i) },
-                    onTicked = { restLeft = save.restSeconds },
+
+            Column(Modifier.fillMaxWidth().barBackground().windowInsetsPadding(WindowInsets.navigationBars).padding(14.dp)) {
+                if (restLeft > 0) {
+                    RestBar(restLeft, save.restSeconds,
+                        onLonger = { restLeft += 15; onRest(save.restSeconds + 15) },
+                        onShorter = { restLeft = (restLeft - 15).coerceAtLeast(1); onRest(save.restSeconds - 15) },
+                        onSkip = { restLeft = 0 },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                PixelButton(
+                    if (total > 0) "FINISH  +${(total * Gym.XP_PER_SET).toInt()} XP" else "FINISH",
+                    {
+                        val ticked = entries.any { e -> e.sets.any { it.done } }
+                        val unticked = entries.any { e -> e.sets.any { !it.done && Gym.effort(e.kind, it) > 0f } }
+                        if (ticked && unticked) askUnticked = true else finish(onlyTicked = false)
+                    },
+                    Modifier.fillMaxWidth(), enabled = total > 0, icon = "ic_check", height = 54.dp,
                 )
             }
-            PixelButton(
-                "ADD EXERCISE", { picking = true }, Modifier.fillMaxWidth(),
-                color = Palette.PanelHi, icon = "ic_add", height = 48.dp, fontSize = 17,
-            )
-            if (entries.isEmpty() && save.workouts.isNotEmpty()) {
-                SectionTitle("Past workouts")
-                save.workouts.take(PAST_SHOWN).forEachIndexed { i, w -> PastWorkoutRow(w, kg) { editing = i } }
-            }
-            Spacer(Modifier.height(8.dp))
         }
 
-        Column(Modifier.fillMaxWidth().barBackground().windowInsetsPadding(WindowInsets.navigationBars).padding(14.dp)) {
-            if (restLeft > 0) {
-                RestBar(restLeft, save.restSeconds,
-                    onLonger = { restLeft += 15; onRest(save.restSeconds + 15) },
-                    onShorter = { restLeft = (restLeft - 15).coerceAtLeast(1); onRest(save.restSeconds - 15) },
-                    onSkip = { restLeft = 0 },
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            PixelButton(
-                if (total > 0) "FINISH  +${(total * Gym.XP_PER_SET).toInt()} XP" else "FINISH",
-                {
-                    val ticked = entries.any { e -> e.sets.any { it.done } }
-                    val unticked = entries.any { e -> e.sets.any { !it.done && Gym.effort(e.kind, it) > 0f } }
-                    if (ticked && unticked) askUnticked = true else finish(onlyTicked = false)
-                },
-                Modifier.fillMaxWidth(), enabled = total > 0, icon = "ic_check", height = 54.dp,
-            )
+        // Sheets with typing in them are drawn in this screen rather than as dialogs, so the
+        // keyboard pushes them up instead of covering them.
+        if (picking) MovePicker(save, onDismiss = { picking = false }, onAddCustom = onAddCustom) { lift, custom ->
+            picking = false
+            entries += freshEntry(save, lift, custom)
         }
-    }
-
-    if (picking) MovePicker(save, onDismiss = { picking = false }, onAddCustom = onAddCustom) { lift, custom ->
-        picking = false
-        entries += freshEntry(save, lift, custom)
+        editing?.let { i ->
+            save.workouts.getOrNull(i)?.let { w ->
+                EditWorkoutSheet(w, save, onDismiss = { editing = null }) { changed -> editing = null; onEditWorkout(i, changed) }
+            }
+        }
     }
     if (discarding) {
         Dialog(onDismissRequest = { discarding = false }) {
@@ -231,15 +244,26 @@ fun LogWorkoutScreen(
             }
         }
     }
-    editing?.let { i ->
-        save.workouts.getOrNull(i)?.let { w ->
-            EditWorkoutDialog(w, save, onDismiss = { editing = null }) { changed -> editing = null; onEditWorkout(i, changed) }
-        }
-    }
     summary?.let { LogSummaryDialog(it) { summary = null; onClose() } }
 }
 
 private const val PAST_SHOWN = 10
+
+/** A dialog-like panel drawn over this screen on a dimmed backdrop; tapping outside or Back closes it. */
+@Composable
+private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    BackHandler(onBack = onDismiss)
+    val outside = remember { MutableInteractionSource() }
+    val inside = remember { MutableInteractionSource() }
+    Box(
+        Modifier.fillMaxSize().background(Palette.Ink.copy(alpha = 0.72f))
+            .clickable(outside, indication = null, onClick = onDismiss)
+            .windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(horizontal = 18.dp, vertical = 24.dp),
+        Alignment.Center,
+    ) {
+        Box(Modifier.widthIn(max = 520.dp).clickable(inside, indication = null) {}) { content() }
+    }
+}
 
 /** A move with the sets logged for it last time, or one sensible starting set. Nothing is ticked yet. */
 internal fun freshEntry(save: GameSave, lift: Lift, custom: CustomLift? = null): LogEntry {
@@ -384,10 +408,10 @@ private fun dayText(day: Long): String =
 
 /** Fixes a past workout's numbers or deletes it. Records follow; experience already earned stays. */
 @Composable
-private fun EditWorkoutDialog(w: WorkoutLog, save: GameSave, onDismiss: () -> Unit, onSave: (List<LogEntry>) -> Unit) {
+private fun EditWorkoutSheet(w: WorkoutLog, save: GameSave, onDismiss: () -> Unit, onSave: (List<LogEntry>) -> Unit) {
     val entries = remember(w) { mutableStateListOf<LogEntry>().apply { addAll(w.entries) } }
     var deleting by remember { mutableStateOf(false) }
-    Dialog(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         DialogPanel(footer = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelButton("DELETE", { deleting = true }, Modifier.weight(1f), color = Palette.Red, height = 46.dp, fontSize = 16)
@@ -502,7 +526,7 @@ private fun NumberField(
 private fun MovePicker(save: GameSave, onDismiss: () -> Unit, onAddCustom: (CustomLift) -> Unit, onPick: (Lift, CustomLift?) -> Unit) {
     var query by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
-    Dialog(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         DialogPanel(footer = {
             PixelButton("NEW EXERCISE", { creating = true }, Modifier.fillMaxWidth(), color = Palette.PanelHi, icon = "ic_add", height = 46.dp, fontSize = 16)
         }) {
@@ -574,7 +598,7 @@ private fun NewMoveDialog(start: String, onDismiss: () -> Unit, onCreate: (Custo
     var name by remember { mutableStateOf(start) }
     var kind by remember { mutableStateOf(LiftKind.WEIGHT) }
     var stat by remember { mutableStateOf(Exercise.PUSHUP) }
-    Dialog(onDismissRequest = onDismiss) {
+    Sheet(onDismiss) {
         DialogPanel(footer = {
             PixelButton("ADD", { onCreate(CustomLift(name.trim(), kind, stat)) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank(), height = 46.dp, fontSize = 16)
         }) {

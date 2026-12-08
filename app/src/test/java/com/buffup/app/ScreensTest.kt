@@ -171,11 +171,11 @@ abstract class ScreensBase(private val dir: String) {
     @Test fun logWorkoutTicked() {
         compose.mainClock.autoAdvance = false
         compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
-        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(500)
         tap("Bench press")
-        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(500)
         compose.onAllNodesWithContentDescription("Mark set 1 done").onFirst().performClick()
-        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(500)
         compose.onAllNodesWithContentDescription("Mark set 2 done").onFirst().performClick()
         compose.mainClock.advanceTimeBy(12_000)
         captureScreenRoboImage("build/screens/${dir}log_ticked.png")
