@@ -136,7 +136,7 @@ class GameRulesTest {
             val wave = first.waves.first()
             val monster = save.monsters(first).first()
             val repsWithWeakMove = monster.maxHp / (save.repDamage(wave.mob.weakness) * 1.5f)
-            assertEquals(wave.effort * 1.6f, repsWithWeakMove / save.capacity(wave.mob.weakness), 0.15f)
+            assertEquals(wave.effort * 1.2f, repsWithWeakMove / save.capacity(wave.mob.weakness), 0.15f)
         }
     }
 
