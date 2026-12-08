@@ -21,6 +21,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Test and build
         run: ./gradlew testDebugUnitTest assembleDebug -Pscreens
+      - name: Build release (R8 shrunk)
+        # Catches code shrinking breaking the build. Still needs a run on a phone before release.
+        run: ./gradlew assembleRelease && ls -l app/build/outputs/apk/release/
       - name: Show test failures
         if: failure()
         run: |
@@ -63,3 +66,8 @@ jobs:
         with:
           name: debug-apks
           path: app/build/outputs/apk/debug/*.apk
+      - name: Upload release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apks
+          path: app/build/outputs/apk/release/*.apk
