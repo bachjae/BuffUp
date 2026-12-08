@@ -94,7 +94,7 @@ fun OnboardingScreen(startStep: Int = 0, onDone: (String, HeroLook, Difficulty.P
                     Spacer(Modifier.height(8.dp))
                     BodyText(
                         "Fight monsters with real push-ups, squats, sit-ups and jumping jacks. " +
-                            "Your camera counts every rep.",
+                            "Your camera counts every rep, and gym sets you log count too.",
                         align = TextAlign.Center, size = 16,
                     )
                 }
