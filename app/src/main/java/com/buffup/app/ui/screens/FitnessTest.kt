@@ -128,6 +128,7 @@ fun FitnessTestScreen(
         BackHandler(onBack = onCancel)
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
+            var cameraFailed by remember(frontCamera) { mutableStateOf(false) }
             CameraFeed(
                 frontCamera,
                 { frame ->
@@ -138,6 +139,7 @@ fun FitnessTestScreen(
                     if (update.repCompleted) test = test.rep()
                 },
                 Modifier.fillMaxSize(),
+                onError = { cameraFailed = true },
             )
             if (!summary) SkeletonOverlay(pose, mirrored = frontCamera, color = test.exercise.color, modifier = Modifier.fillMaxSize())
             FitnessTestHud(
@@ -155,6 +157,10 @@ fun FitnessTestScreen(
                 },
                 onFinish = { onDone(results, learned + (counter.exercise to counter.enter)) },
                 onCancel = onCancel,
+            )
+            if (cameraFailed) CameraProblem(
+                Modifier.align(Alignment.Center).padding(24.dp),
+                "The test counts reps with the camera. Close any app using it and try again, or skip the test for now.",
             )
         }
     }

@@ -213,7 +213,8 @@ private fun Battle(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        CameraFeed(save.frontCamera, { controller.onPose(it, SystemClock.uptimeMillis()) }, Modifier.fillMaxSize())
+        var cameraFailed by remember(save.frontCamera) { mutableStateOf(false) }
+        CameraFeed(save.frontCamera, { controller.onPose(it, SystemClock.uptimeMillis()) }, Modifier.fillMaxSize(), onError = { cameraFailed = true })
         SkeletonOverlay(controller.pose, mirrored = save.frontCamera, color = controller.exercise.color, modifier = Modifier.fillMaxSize())
         BattleHud(
             look = save.look,
@@ -230,6 +231,20 @@ private fun Battle(
             onAddRep = controller::addRep,
             onRemoveRep = controller::removeRep,
             pinned = controller.pinned,
+        )
+        if (cameraFailed) CameraProblem(Modifier.align(Alignment.Center).padding(24.dp))
+    }
+}
+
+/** Said over a black preview when no camera opened, with the way to keep going without it. */
+@Composable
+fun CameraProblem(
+    modifier: Modifier = Modifier,
+    hint: String = "Another app may be using it. Close that app and start the fight again, or tap + to count reps by hand.",
+) {
+    Panel(modifier.widthIn(max = 360.dp)) {
+        Label("CAMERA DIDN'T START", pixel(17.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1)
+        BodyText(hint, Modifier.fillMaxWidth().padding(top = 6.dp), align = TextAlign.Center, size = 13,
         )
     }
 }

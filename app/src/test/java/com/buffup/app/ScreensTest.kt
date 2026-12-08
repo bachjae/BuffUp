@@ -21,6 +21,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.buffup.app.ui.components.gameBackground
@@ -49,6 +51,7 @@ import com.buffup.app.ui.components.HeroActor
 import com.buffup.app.ui.components.MonsterActor
 import com.buffup.app.ui.components.Mood
 import com.buffup.app.ui.screens.BattleHud
+import com.buffup.app.ui.screens.CameraProblem
 import com.buffup.app.ui.screens.FitnessTestHud
 import com.buffup.app.ui.screens.GameActions
 import com.buffup.app.ui.screens.GauntletDialog
@@ -305,6 +308,11 @@ abstract class ScreensBase(private val dir: String) {
         return s.rep(s.type.weak, true)
     }
 
+    @Test fun battleNoCamera() = shot("battle_no_camera") {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        BattleHud(save.first.look, fighting(), Exercise.SQUAT, 0f, false, {}, {}, {}, {}, {})
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CameraProblem(Modifier.padding(24.dp)) }
+    }
     @Test fun battleDodge() = battle("battle_dodge", dodging())
     @Test fun battleGuard() = battle("battle_guard", guarded())
     @Test fun battleGuardBroken() = battle("battle_guard_broken", guardBroken())

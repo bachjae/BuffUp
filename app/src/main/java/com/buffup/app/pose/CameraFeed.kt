@@ -26,12 +26,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.Executors
 
-/** Live camera preview that also feeds every frame through pose detection. */
+/**
+ * Live camera preview that also feeds every frame through pose detection. [onError] runs when no
+ * camera could be opened (another app holds it, or the device has none), so the screen can say so
+ * instead of showing black.
+ */
 @Composable
-fun CameraFeed(front: Boolean, onPose: (PoseFrame?) -> Unit, modifier: Modifier = Modifier) {
+fun CameraFeed(front: Boolean, onPose: (PoseFrame?) -> Unit, modifier: Modifier = Modifier, onError: () -> Unit = {}) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val currentOnPose by rememberUpdatedState(onPose)
+    val currentOnError by rememberUpdatedState(onError)
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -47,7 +52,7 @@ fun CameraFeed(front: Boolean, onPose: (PoseFrame?) -> Unit, modifier: Modifier 
         var disposed = false
         future.addListener({
             if (disposed) return@addListener
-            val p = runCatching { future.get() }.getOrNull() ?: return@addListener
+            val p = runCatching { future.get() }.getOrNull() ?: return@addListener currentOnError()
             provider = p
             // Same 4:3 crop for both streams so the skeleton lines up with the picture.
             val ratio = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -68,7 +73,7 @@ fun CameraFeed(front: Boolean, onPose: (PoseFrame?) -> Unit, modifier: Modifier 
             runCatching {
                 p.unbindAll()
                 p.bindToLifecycle(owner, selector, preview, analysis)
-            }
+            }.onFailure { currentOnError() }
         }, ContextCompat.getMainExecutor(context))
         onDispose {
             disposed = true
