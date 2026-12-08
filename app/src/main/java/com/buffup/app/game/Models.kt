@@ -287,6 +287,14 @@ data class GameSave(
      * shorter range still scores. Missing moves use the default.
      */
     val repEnter: Map<Exercise, Float> = emptyMap(),
+    /** Records for moves the hero added themselves, by [Gym.customKey]. */
+    val customBests: Map<String, LiftBest> = emptyMap(),
+    /** Moves the hero added themselves, newest first. */
+    val customLifts: List<CustomLift> = emptyList(),
+    /** A workout being logged right now, kept so closing the app loses nothing. */
+    val draftLog: List<LogEntry>? = null,
+    /** Seconds of rest the timer starts after each ticked set. */
+    val restSeconds: Int = 90,
 )
 
 /** What a finished battle or training session reports back. */

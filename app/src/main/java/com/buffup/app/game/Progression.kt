@@ -363,7 +363,7 @@ object Progression {
      */
     fun applyLog(save0: GameSave, entries0: List<LogEntry>, today: Long): Pair<GameSave, LogSummary> {
         val save = save0.rolledToDay(today)
-        val entries = entries0.map { e -> e.copy(sets = e.sets.take(Gym.MAX_SETS).filter { Gym.effort(e.lift, it) > 0f }) }
+        val entries = entries0.map { e -> e.copy(sets = e.sets.take(Gym.MAX_SETS).filter { Gym.effort(e.kind, it) > 0f }.map { it.copy(done = true) }) }
             .filter { it.sets.isNotEmpty() }
         val sets = entries.sumOf { effort(it).toDouble() }.toFloat()
         val xpGain = (sets * Gym.XP_PER_SET).roundToInt()
@@ -372,7 +372,7 @@ object Progression {
         val newStatXp = save.statXp.toMutableMap()
         val statUps = mutableListOf<Pair<Exercise, Int>>()
         val ceiling = statXpForLevel(save.statCap())
-        for ((stat, statSets) in entries.groupBy { it.lift.stat }.mapValues { (_, es) -> es.sumOf { effort(it).toDouble() }.toFloat() }) {
+        for ((stat, statSets) in entries.groupBy { it.stat }.mapValues { (_, es) -> es.sumOf { effort(it).toDouble() }.toFloat() }) {
             val had = newStatXp[stat] ?: 0f
             val before = statLevel(had)
             newStatXp[stat] = maxOf(had, (had + statSets * STAT_PER_SET).coerceAtMost(ceiling))
@@ -381,16 +381,23 @@ object Progression {
         }
 
         val bests = save.bests.toMutableMap()
-        val records = mutableListOf<Pair<Lift, String>>()
+        val customBests = save.customBests.toMutableMap()
+        val records = mutableListOf<Pair<String, String>>()
         for (e in entries) {
-            val (best, beaten) = Gym.records(bests[e.lift], e, today, save.useKg)
-            bests[e.lift] = best
-            beaten.forEach { records += e.lift to it }
+            if (e.custom != null) {
+                val (best, beaten) = Gym.records(customBests[e.key], e, today, save.useKg)
+                customBests[e.key] = best
+                beaten.forEach { records += e.label to it }
+            } else {
+                val (best, beaten) = Gym.records(bests[e.lift], e, today, save.useKg)
+                bests[e.lift] = best
+                beaten.forEach { records += e.label to it }
+            }
         }
 
         // Bodyweight moves the camera also counts feed today's rep quest and the rep totals.
         val camera = mapOf(Lift.PUSHUP to Exercise.PUSHUP, Lift.AIR_SQUAT to Exercise.SQUAT, Lift.SITUP to Exercise.SITUP, Lift.JACKS to Exercise.JACK)
-        val reps = entries.mapNotNull { e -> camera[e.lift]?.let { it to e.sets.sumOf { s -> s.reps } } }
+        val reps = entries.mapNotNull { e -> (if (e.custom == null) camera[e.lift] else null)?.let { it to e.sets.sumOf { s -> s.reps } } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
         val progress = save.questProgress.toMutableMap()
         dailyQuests(today, save).first { it.id == QUEST_REPS }.exercise?.let { ex ->
@@ -408,6 +415,8 @@ object Progression {
             totalReps = totals,
             questProgress = progress,
             bests = bests,
+            customBests = customBests,
+            draftLog = null,
             workouts = if (entries.isEmpty()) save.workouts else (listOf(WorkoutLog(today, entries)) + save.workouts).take(Gym.MAX_WORKOUTS),
             workoutsLogged = save.workoutsLogged + if (entries.isEmpty()) 0 else 1,
             recordsSet = save.recordsSet + records.size,

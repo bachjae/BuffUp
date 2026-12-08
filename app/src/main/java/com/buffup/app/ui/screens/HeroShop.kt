@@ -42,8 +42,10 @@ import com.buffup.app.game.Progression
 import com.buffup.app.game.Daily
 import com.buffup.app.game.Daily.currentStreak
 import com.buffup.app.game.Gym
+import com.buffup.app.game.Gym.best
+import com.buffup.app.game.Gym.recentMoves
 import com.buffup.app.game.Gym.trend
-import com.buffup.app.game.Lift
+import com.buffup.app.game.LogEntry
 import com.buffup.app.game.LiftKind
 import com.buffup.app.game.Progression.level
 import com.buffup.app.game.Progression.maxHp
@@ -89,7 +91,7 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
     var wardrobe by rememberSaveable { mutableStateOf(false) }
     var credits by rememberSaveable { mutableStateOf(false) }
     var trophies by rememberSaveable { mutableStateOf(false) }
-    var chart by remember { mutableStateOf<Lift?>(null) }
+    var chart by remember { mutableStateOf<LogEntry?>(null) }
     chart?.let { LiftChartDialog(save, it) { chart = null } }
     if (credits) CreditsDialog { credits = false }
     if (trophies) TrophiesDialog(save, actions.claimTrophy) { trophies = false }
@@ -122,7 +124,7 @@ fun HeroScreen(save: GameSave, today: Long, actions: GameActions) {
             SectionTitle("This week", color = Palette.Cyan)
             WeekChart(save, today)
 
-            if (save.bests.isNotEmpty()) {
+            if (save.bests.isNotEmpty() || save.customBests.isNotEmpty()) {
                 SectionTitle("Lift progress")
                 LiftProgress(save) { chart = it }
             }
@@ -376,10 +378,10 @@ private fun TimeSetting(minutes: Int, onTime: (Int) -> Unit) {
     }
 }
 
-private fun bestText(lift: Lift, save: GameSave): String {
-    val best = save.bests[lift] ?: return ""
+private fun bestText(move: LogEntry, save: GameSave): String {
+    val best = save.best(move) ?: return ""
     val kg = save.useKg
-    return when (lift.kind) {
+    return when (move.kind) {
         LiftKind.WEIGHT -> "${Gym.weightText(best.weight, kg)} ${Gym.unit(kg)}"
         LiftKind.BODYWEIGHT -> "${best.reps} reps"
         LiftKind.TIME -> Gym.duration(best.seconds)
@@ -388,7 +390,7 @@ private fun bestText(lift: Lift, save: GameSave): String {
 }
 
 /** What a chart point means for a lift, for the axis caption. */
-private fun trendUnit(lift: Lift, kg: Boolean): String = when (lift.kind) {
+private fun trendUnit(move: LogEntry, kg: Boolean): String = when (move.kind) {
     LiftKind.WEIGHT -> "Est. one-rep max (${Gym.unit(kg)})"
     LiftKind.BODYWEIGHT -> "Most reps in a set"
     LiftKind.TIME -> "Longest hold (seconds)"
@@ -397,8 +399,10 @@ private fun trendUnit(lift: Lift, kg: Boolean): String = when (lift.kind) {
 
 /** Each logged lift's best, with a small trend line, most recently trained first. */
 @Composable
-private fun LiftProgress(save: GameSave, onOpen: (Lift) -> Unit) {
-    val lifts = save.bests.entries.sortedByDescending { it.value.day }.map { it.key }.take(6)
+private fun LiftProgress(save: GameSave, onOpen: (LogEntry) -> Unit) {
+    // Built-in and the hero's own moves together, most recently trained first.
+    val moves = save.recentMoves().filter { save.best(it) != null }
+    val lifts = moves.sortedByDescending { save.best(it)?.day ?: 0L }.take(6)
     Panel(Modifier.fillMaxWidth(), padding = 4.dp) {
         lifts.forEachIndexed { i, lift ->
             if (i > 0) Divider()
@@ -410,7 +414,7 @@ private fun LiftProgress(save: GameSave, onOpen: (Lift) -> Unit) {
                     Label(lift.label, pixel(16.sp), maxLines = 1)
                     Label("Best ${bestText(lift, save)}", body(12.sp), maxLines = 1)
                 }
-                Sparkline(save.trend(lift).map { it.second }, lift.stat.color, Modifier.size(width = 96.dp, height = 34.dp))
+                Sparkline(save.trend(lift.key).map { it.second }, lift.stat.color, Modifier.size(width = 96.dp, height = 34.dp))
                 Spacer(Modifier.width(6.dp))
                 Sprite("ic_chevron", Modifier.size(18.dp), tint = Palette.TextDim)
             }
@@ -438,9 +442,9 @@ private fun Sparkline(values: List<Float>, color: Color, modifier: Modifier) {
 
 /** One lift's history as a line chart, with its records under it. */
 @Composable
-private fun LiftChartDialog(save: GameSave, lift: Lift, onDismiss: () -> Unit) {
+private fun LiftChartDialog(save: GameSave, lift: LogEntry, onDismiss: () -> Unit) {
     val kg = save.useKg
-    val points = save.trend(lift)
+    val points = save.trend(lift.key)
     val values = points.map { (_, v) -> if (lift.kind == LiftKind.WEIGHT && kg) v * Gym.KG_PER_LB else v }
     Dialog(onDismissRequest = onDismiss) {
         DialogPanel {
@@ -470,7 +474,7 @@ private fun LiftChartDialog(save: GameSave, lift: Lift, onDismiss: () -> Unit) {
             }
             SectionTitle("Records", Modifier.padding(top = 12.dp))
             BodyText("Best: ${bestText(lift, save)}", Modifier.padding(top = 4.dp), color = Palette.Text)
-            val best = save.bests[lift]
+            val best = save.best(lift)
             if (lift.kind == LiftKind.WEIGHT && best != null) {
                 BodyText("Estimated one-rep max: ${Gym.weightText(best.oneRm.roundToInt().toFloat(), kg)} ${Gym.unit(kg)}", color = Palette.Text)
             }

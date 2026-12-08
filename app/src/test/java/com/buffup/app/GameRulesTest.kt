@@ -810,7 +810,7 @@ class GameRulesTest {
             100,
         )
         assertEquals(2f + 2f + 6f, second.second.sets, 0.001f)
-        assertEquals(listOf(Lift.BENCH to "Est. 1RM: 181 lb"), second.second.records)
+        assertEquals(listOf("Bench press" to "Est. 1RM: 181 lb"), second.second.records)
         assertTrue(second.first.goalMet(100))
         assertTrue(second.second.goalMet)
         assertEquals(1, second.first.streak)
@@ -821,6 +821,48 @@ class GameRulesTest {
         // Prefill comes from the last time.
         assertEquals(listOf(LiftSet(5, 155f), LiftSet(5, 155f)), second.first.lastSets(Lift.BENCH))
         assertEquals(listOf(100L to Gym.epley(155f, 5)), second.first.trend(Lift.BENCH).takeLast(1))
+    }
+
+    @Test fun customMovesKeepTheirOwnRecordsAndPrefill() {
+        val kickback = com.buffup.app.game.CustomLift("Cable kickback", com.buffup.app.game.LiftKind.WEIGHT, Exercise.PUSHUP)
+        val first = Progression.applyLog(
+            GameSave(draftLog = listOf(LogEntry(Lift.BENCH, listOf(LiftSet(8, 135f, done = false))))),
+            listOf(LogEntry(Lift.CUSTOM, listOf(LiftSet(12, 20f, done = false)), kickback)), 100,
+        )
+        assertEquals(1f, first.second.sets, 0f)
+        assertEquals(null, first.first.draftLog) // finishing clears the session in progress
+        assertTrue(first.first.bests.isEmpty())
+        assertEquals(20f, first.first.customBests[Gym.customKey("cable kickback")]!!.weight, 0f)
+        assertEquals(listOf(LiftSet(12, 20f)), first.first.lastSets(Gym.customKey("Cable Kickback ")))
+
+        val second = Progression.applyLog(first.first, listOf(LogEntry(Lift.CUSTOM, listOf(LiftSet(10, 25f)), kickback)), 101)
+        assertEquals("Cable kickback", second.second.records.single().first)
+        assertEquals(2, second.first.trend(Gym.customKey("Cable kickback")).size)
+        // Custom moves are not mistaken for the camera's push-ups.
+        assertEquals(first.first.totalReps, second.first.totalReps)
+    }
+
+    @Test fun editingAPastWorkoutRedoesRecordsButKeepsExperience() {
+        val a = Progression.applyLog(GameSave(), listOf(LogEntry(Lift.BENCH, listOf(LiftSet(5, 135f)))), 100).first
+        val typo = Progression.applyLog(a, listOf(LogEntry(Lift.BENCH, listOf(LiftSet(5, 1350f)))), 101).first
+        assertEquals(1350f, typo.bests[Lift.BENCH]!!.weight, 0f)
+
+        val fixed = Gym.editWorkout(typo, 0, listOf(LogEntry(Lift.BENCH, listOf(LiftSet(5, 155f)))))
+        assertEquals(155f, fixed.bests[Lift.BENCH]!!.weight, 0f)
+        assertEquals(typo.xp, fixed.xp)
+        assertEquals(2, fixed.workouts.size)
+
+        val deleted = Gym.editWorkout(fixed, 0, emptyList())
+        assertEquals(1, deleted.workouts.size)
+        assertEquals(135f, deleted.bests[Lift.BENCH]!!.weight, 0f)
+        assertEquals(deleted, Gym.editWorkout(deleted, 5, emptyList())) // a stale index changes nothing
+    }
+
+    @Test fun savesFromBeforeTicksReadAsDone() {
+        val old = """{"workouts":[{"day":5,"entries":[{"lift":"BENCH","sets":[{"reps":5,"weight":100.0}]}]}]}"""
+        val save = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(GameSave.serializer(), old)
+        assertTrue(save.workouts.single().entries.single().sets.single().done)
+        assertEquals(90, save.restSeconds)
     }
 
     @Test fun anEmptyLogChangesNothing() {

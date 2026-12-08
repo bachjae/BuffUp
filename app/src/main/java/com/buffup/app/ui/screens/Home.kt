@@ -268,7 +268,7 @@ fun TodayCard(save: GameSave, today: Long, onFight: () -> Unit, onLog: () -> Uni
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelButton("FIGHT", onFight, Modifier.weight(1f), icon = "ic_play", height = 48.dp, fontSize = 17)
-                PixelButton("LOG WORKOUT", onLog, Modifier.weight(1.3f), color = Palette.PanelHi, icon = "ic_dumbbell", height = 48.dp, fontSize = 17)
+                PixelButton(if (save.draftLog != null) "RESUME LOG" else "LOG WORKOUT", onLog, Modifier.weight(1.3f), color = if (save.draftLog != null) Palette.Lime else Palette.PanelHi, icon = "ic_dumbbell", height = 48.dp, fontSize = 17)
             }
         }
     }

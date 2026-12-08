@@ -10,6 +10,8 @@ import com.buffup.app.game.Daily.claimRaid
 import com.buffup.app.game.Daily.loot
 import com.buffup.app.game.Daily.lootReady
 import com.buffup.app.game.Daily.raidReady
+import com.buffup.app.game.CustomLift
+import com.buffup.app.game.Gym
 import com.buffup.app.game.LogEntry
 import com.buffup.app.game.LogSummary
 import com.buffup.app.game.Loot
@@ -121,6 +123,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         update { next }
         return summary
     }
+
+    private var draftJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Keeps the workout being logged in the save, so closing the app or the system killing it
+     * loses nothing. Stored after a short pause, since every keystroke changes it.
+     */
+    fun setDraft(entries: List<LogEntry>?) {
+        val current = _save.value ?: return
+        val next = current.copy(draftLog = entries?.takeIf { it.isNotEmpty() })
+        if (next == current) return
+        _save.value = next
+        draftJob?.cancel()
+        draftJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(400)
+            repo.store(_save.value ?: return@launch)
+        }
+    }
+
+    fun addCustomLift(lift: CustomLift) = update { save ->
+        save.copy(customLifts = (listOf(lift) + save.customLifts).distinctBy { Gym.customKey(it.name) }.take(Gym.MAX_CUSTOM))
+    }
+
+    fun setRestSeconds(seconds: Int) = update { it.copy(restSeconds = seconds.coerceIn(Gym.MIN_REST, Gym.MAX_REST)) }
+
+    /** Corrects a past workout. Records follow the fix; experience already earned stays. */
+    fun editWorkout(index: Int, entries: List<LogEntry>) = update { Gym.editWorkout(it, index, entries) }
 
     fun buy(relic: Relic) = update { it.buy(relic) }
 

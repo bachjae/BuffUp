@@ -164,7 +164,11 @@ private fun App(vm: GameViewModel) {
                     onHome = { overlay = null },
                 )
             }
-            Overlay.Log -> LogWorkoutScreen(current, onClose = { overlay = null }, onSave = vm::logWorkout)
+            Overlay.Log -> LogWorkoutScreen(
+                current, onClose = { overlay = null }, onSave = vm::logWorkout,
+                onDraft = vm::setDraft, onAddCustom = vm::addCustomLift, onRest = vm::setRestSeconds,
+                onEditWorkout = vm::editWorkout,
+            )
             Overlay.FitnessTest -> FitnessTestScreen(
                 frontCamera = current.frontCamera,
                 voiceEnabled = current.voiceEnabled,
