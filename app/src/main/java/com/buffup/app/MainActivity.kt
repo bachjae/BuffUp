@@ -1,8 +1,12 @@
 package com.buffup.app
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -10,12 +14,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buffup.app.ui.components.gameBackground
@@ -25,6 +31,7 @@ import com.buffup.app.game.GameData
 import com.buffup.app.game.Progression.nextStage
 import com.buffup.app.game.RewardSummary
 import com.buffup.app.game.Stage
+import com.buffup.app.notify.Reminders
 import com.buffup.app.ui.screens.BattleScreen
 import com.buffup.app.ui.screens.FitnessTestScreen
 import com.buffup.app.ui.screens.GameActions
@@ -64,6 +71,24 @@ private fun App(vm: GameViewModel) {
         onPauseOrDispose { }
     }
 
+    // Android 13+ drops every notification until the app asks. Without this the daily reminders
+    // were scheduled but never shown.
+    val context = LocalContext.current
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun askToNotify() {
+        if (Build.VERSION.SDK_INT >= 33 && !Reminders.canNotify(context)) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    var askedToNotify by rememberSaveable { mutableStateOf(false) }
+    val wantsReminders = save?.let { it.onboarded && it.remindersOn } == true
+    LaunchedEffect(wantsReminders) {
+        if (wantsReminders && !askedToNotify) {
+            askedToNotify = true
+            askToNotify()
+        }
+    }
+
     /** Every fight opens on the first monster's weak move. */
     fun fight(stage: Stage) {
         overlay = Overlay.Battle(stage, stage.waves.first().mob.weakness, ++attempts)
@@ -91,7 +116,10 @@ private fun App(vm: GameViewModel) {
                 openLog = { overlay = Overlay.Log },
                 setGoal = vm::setGoal,
                 setUnits = vm::setUnits,
-                setReminders = vm::setReminders,
+                setReminders = { on ->
+                    vm.setReminders(on)
+                    if (on) askToNotify()
+                },
                 setReminderTime = vm::setReminderTime,
                 buyRelic = vm::buy,
                 setVoice = vm::setVoice,
