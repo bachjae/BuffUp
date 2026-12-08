@@ -27,8 +27,11 @@ data class DetectorUpdate(
  * new one within [SWITCH_WINDOW_MS] with no rep of the current one in between, and those reps
  * are credited when the switch happens. A move picked by hand stays put until [unpin].
  */
-class ExerciseDetector(start: Exercise? = null) {
-    private val counters = Exercise.entries.associateWith { RepCounter(it) }
+class ExerciseDetector(start: Exercise? = null, enter: Map<Exercise, Float> = emptyMap()) {
+    private val counters = Exercise.entries.associateWith { RepCounter(it, enter[it] ?: RepCounter.ENTER) }
+
+    /** Each move's enter line as learned so far, to store for next time. */
+    fun learned(): Map<Exercise, Float> = counters.mapValues { it.value.enter }
 
     /** The detected move, or null before the first rep. */
     var current: Exercise? = start

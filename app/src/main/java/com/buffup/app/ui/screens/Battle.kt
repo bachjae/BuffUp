@@ -2,6 +2,8 @@ package com.buffup.app.ui.screens
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import com.buffup.app.ui.components.GroundShadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -85,8 +87,8 @@ fun BattleScreen(
     onFrontCamera: (Boolean) -> Unit,
     onFinished: (BattleResult, Exercise) -> Unit,
 ) {
-    val controller = remember(sessionKey) { BattleController(BattleConfig.from(save, stage), startExercise, save.autoMove) }
-    CameraGate(onBack = { onFinished(controller.state.ended().toResult(), controller.exercise) }) {
+    val controller = remember(sessionKey) { BattleController(BattleConfig.from(save, stage), startExercise, save.autoMove, save.repEnter) }
+    CameraGate(onBack = { onFinished(controller.result(controller.state.ended()), controller.exercise) }) {
         Battle(save, controller, onFrontCamera, onFinished)
     }
 }
@@ -206,12 +208,13 @@ private fun Battle(
                 }
             )
             delay(1600)
-            onFinished(state.toResult(), controller.exercise)
+            onFinished(controller.result(state), controller.exercise)
         }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        CameraFeed(save.frontCamera, { controller.onPose(it, SystemClock.uptimeMillis()) }, Modifier.fillMaxSize())
+        var cameraFailed by remember(save.frontCamera) { mutableStateOf(false) }
+        CameraFeed(save.frontCamera, { controller.onPose(it, SystemClock.uptimeMillis()) }, Modifier.fillMaxSize(), onError = { cameraFailed = true })
         SkeletonOverlay(controller.pose, mirrored = save.frontCamera, color = controller.exercise.color, modifier = Modifier.fillMaxSize())
         BattleHud(
             look = save.look,
@@ -228,6 +231,20 @@ private fun Battle(
             onAddRep = controller::addRep,
             onRemoveRep = controller::removeRep,
             pinned = controller.pinned,
+            noCamera = cameraFailed,
+        )
+    }
+}
+
+/** Said over a black preview when no camera opened, with the way to keep going without it. */
+@Composable
+fun CameraProblem(
+    modifier: Modifier = Modifier,
+    hint: String = "Another app may be using it. Close that app and start the fight again, or tap + to count reps by hand.",
+) {
+    Panel(modifier.widthIn(max = 360.dp)) {
+        Label("CAMERA DIDN'T START", pixel(17.sp, Palette.Title), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1)
+        BodyText(hint, Modifier.fillMaxWidth().padding(top = 6.dp), align = TextAlign.Center, size = 13,
         )
     }
 }
@@ -250,6 +267,8 @@ fun BattleHud(
     onRemoveRep: () -> Unit = {},
     /** True when the move is held by hand; otherwise the camera detects it. */
     pinned: Boolean = false,
+    /** True when no camera opened, so the player is told why the picture is black. */
+    noCamera: Boolean = false,
 ) {
     val training = state.config.training
 
@@ -289,7 +308,13 @@ fun BattleHud(
                     }
                     ShiftAlert(state, Modifier)
                 }
-                if (state.phase == BattlePhase.FIGHT && !tracking) {
+                // The fight itself: the hero and the monster trade blows above the player's reps.
+                if (!training && (tracking || state.phase != BattlePhase.FIGHT)) {
+                    Arena(look, state, Modifier.align(Alignment.BottomCenter).padding(end = 34.dp))
+                }
+                if (state.phase == BattlePhase.FIGHT && noCamera) {
+                    CameraProblem(Modifier.align(Alignment.Center).padding(end = 34.dp))
+                } else if (state.phase == BattlePhase.FIGHT && !tracking) {
                     Panel(Modifier.align(Alignment.Center).padding(end = 34.dp), border = Palette.Gold, padding = 10.dp) {
                         Label("CAN'T SEE YOU", pixel(22.sp, Palette.Gold), Modifier.align(Alignment.CenterHorizontally), maxLines = 1, outline = Palette.Ink)
                         BodyText(exercise.cameraTip, color = Palette.Text, align = TextAlign.Center)
@@ -324,16 +349,7 @@ fun BattleHud(
                     PixelButton("FINISH TRAINING", onEnd, Modifier.fillMaxWidth(), height = 44.dp, fontSize = 18)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        HeroActor(
-                            look, Modifier.size(52.dp),
-                            attackKey = state.lastHit?.seq ?: 0,
-                            hurtKey = state.monsterAttacks,
-                            mood = when (state.phase) {
-                                BattlePhase.WON -> Mood.CHEER
-                                BattlePhase.LOST -> Mood.DOWN
-                                else -> Mood.IDLE
-                            },
-                        )
+                        Sprite("ic_heart", Modifier.size(30.dp))
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             StatBar(state.heroHpFraction, if (state.heroHpFraction < 0.3f) Palette.Red else Palette.Lime, Modifier.fillMaxWidth(), height = 22.dp) {
@@ -672,6 +688,50 @@ private fun MonsterPanel(state: BattleState, modifier: Modifier) {
                     state.enraged -> Tag("ENRAGED", Palette.Red)
                     state.shiftInSeconds != null -> state.shiftInSeconds?.let { Tag("SHIFTS IN $it", if (it <= 5) Palette.Orange else Palette.Purple) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The hero and the monster facing off at the foot of the camera view, big enough to see the
+ * hits land: the hero swings on each rep, the monster lunges when it attacks, and both react.
+ * The floor fades in so the player's own body stays visible behind it.
+ */
+@Composable
+private fun Arena(look: HeroLook, state: BattleState, modifier: Modifier) {
+    val hitsBefore = remember(state.wave) { state.lastHit?.seq ?: 0 }
+    val attacksBefore = remember(state.wave) { state.monsterAttacks + state.wardBlocks }
+    val boss = state.monster.boss
+    Box(
+        modifier.fillMaxWidth().height(if (boss) 124.dp else 112.dp)
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.Ink.copy(alpha = 0.6f)))),
+    ) {
+        Box(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 6.dp), Alignment.BottomCenter) {
+            GroundShadow(Modifier.size(width = 64.dp, height = 12.dp).offset(y = 4.dp))
+            HeroActor(
+                look, Modifier.size(100.dp),
+                attackKey = state.lastHit?.seq ?: 0,
+                hurtKey = state.monsterAttacks,
+                mood = when (state.phase) {
+                    BattlePhase.WON -> Mood.CHEER
+                    BattlePhase.LOST -> Mood.DOWN
+                    else -> Mood.IDLE
+                },
+            )
+        }
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 6.dp), Alignment.BottomCenter) {
+            val size = if (boss) 118.dp else 104.dp
+            GroundShadow(Modifier.size(width = size * 0.6f, height = 12.dp).offset(y = 4.dp))
+            // Keyed by wave so a new monster starts fresh instead of inheriting a death pose.
+            key(state.wave) {
+                MonsterActor(
+                    state.monster.art, Modifier.size(size),
+                    flying = state.type == MonsterType.FLYING,
+                    hitKey = (state.lastHit?.seq ?: 0) - hitsBefore,
+                    attackKey = state.monsterAttacks + state.wardBlocks - attacksBefore,
+                    dead = state.phase == BattlePhase.WON,
+                )
             }
         }
     }

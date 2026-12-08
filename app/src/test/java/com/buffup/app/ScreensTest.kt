@@ -13,10 +13,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.buffup.app.ui.components.gameBackground
@@ -51,6 +57,7 @@ import com.buffup.app.ui.screens.GauntletDialog
 import com.buffup.app.ui.screens.LogSummaryDialog
 import com.buffup.app.ui.screens.LootDialog
 import com.buffup.app.ui.screens.LogWorkoutScreen
+import com.buffup.app.ui.screens.freshEntry
 import com.buffup.app.ui.screens.MainTabs
 import com.buffup.app.ui.screens.OnboardingScreen
 import com.buffup.app.ui.screens.ResultScreen
@@ -110,7 +117,8 @@ abstract class ScreensBase(private val dir: String) {
         captureScreenRoboImage("build/screens/$dir$name.png")
     }
 
-    private fun tap(text: String) = compose.onAllNodesWithText(text).onFirst().performClick()
+    private fun tap(text: String, substring: Boolean = false) =
+        compose.onAllNodesWithText(text, substring = substring).onFirst().apply { runCatching { performScrollTo() } }.performClick()
 
     @Test fun onboardingWelcome() = shot("onboarding_0") { OnboardingScreen { _, _, _ -> } }
     @Test fun onboardingHowTo() = shot("onboarding_1") { OnboardingScreen(startStep = 1) { _, _, _ -> } }
@@ -162,6 +170,43 @@ abstract class ScreensBase(private val dir: String) {
         tap("Plank")
         compose.waitForIdle()
         captureScreenRoboImage("build/screens/${dir}log_filled.png")
+    }
+    @Test fun logWorkoutTicked() {
+        compose.mainClock.autoAdvance = false
+        val drafted = lifted.first.copy(draftLog = listOf(freshEntry(lifted.first, Lift.BENCH, null)))
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(drafted, {}, { null }) } } }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onAllNodesWithContentDescription("Mark set 1 done").onFirst().performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onAllNodesWithContentDescription("Mark set 2 done").onFirst().performClick()
+        compose.mainClock.advanceTimeBy(12_000)
+        captureScreenRoboImage("build/screens/${dir}log_ticked.png")
+    }
+    @Test fun logPickerSearch() {
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
+        compose.waitForIdle()
+        tap("ADD EXERCISE")
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("curl")
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screens/${dir}log_search.png")
+    }
+    @Test fun logNewExercise() {
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
+        compose.waitForIdle()
+        tap("ADD EXERCISE")
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Cable kickback")
+        tap("NEW EXERCISE")
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screens/${dir}log_new_exercise.png")
+    }
+    @Test fun logEditPast() {
+        compose.setContent { BuffUpTheme { Box(Modifier.fillMaxSize().gameBackground()) { LogWorkoutScreen(lifted.first, {}, { null }) } } }
+        compose.waitForIdle()
+        tap("Plank 2", substring = true)
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screens/${dir}log_edit_past.png")
     }
     @Test fun logSummary() = shot("log_summary") { LogSummaryDialog(lifted.second) {} }
     @Test fun heroProgress() = tabs(2, "hero_progress", lifted.first)
@@ -262,6 +307,10 @@ abstract class ScreensBase(private val dir: String) {
         return s.rep(s.type.weak, true)
     }
 
+    @Test fun battleNoCamera() = shot("battle_no_camera") {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        BattleHud(save.first.look, fighting(), Exercise.SQUAT, 0f, false, {}, {}, {}, {}, {}, noCamera = true)
+    }
     @Test fun battleDodge() = battle("battle_dodge", dodging())
     @Test fun battleGuard() = battle("battle_guard", guarded())
     @Test fun battleGuardBroken() = battle("battle_guard_broken", guardBroken())

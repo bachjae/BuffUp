@@ -63,7 +63,9 @@ object Difficulty {
     fun GameSave.repDamage(ex: Exercise): Float = baseDamage(ex) * meanCapacity() / capacity(ex)
 
     /** Sets of work an at-par hero is expected to save through combos, perfects and power strikes. */
-    private const val PAR_MULTIPLIER = 2.0f
+    // Was 2.0. Simulated fights at par ran about a quarter longer than the stage's planned sets,
+    // so monsters now carry a quarter less health.
+    private const val PAR_MULTIPLIER = 1.5f
 
     /** One full set knocks the monster's attack back by this many whole charges. */
     private const val STAGGER_PER_SET = 2.5f

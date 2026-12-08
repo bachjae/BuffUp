@@ -67,7 +67,12 @@ import java.util.Locale
  * it when the camera gets it wrong, and a second tap hands control back. With it off, the move
  * is only ever picked by hand.
  */
-class BattleController(config: BattleConfig, start: Exercise, private val autoDetect: Boolean = true) {
+class BattleController(
+    config: BattleConfig,
+    start: Exercise,
+    private val autoDetect: Boolean = true,
+    enter: Map<Exercise, Float> = emptyMap(),
+) {
     var state by mutableStateOf(BattleState(config))
         private set
     var exercise by mutableStateOf(start)
@@ -85,7 +90,11 @@ class BattleController(config: BattleConfig, start: Exercise, private val autoDe
     var detections by mutableStateOf(0)
         private set
 
-    private val detector = ExerciseDetector(start).also { if (!autoDetect) it.pin(start) }
+    private val detector = ExerciseDetector(start, enter).also { if (!autoDetect) it.pin(start) }
+
+    /** The fight's result, carrying the rep depth the camera learned for this hero. */
+    fun result(s: com.buffup.app.game.BattleState = state): com.buffup.app.game.BattleResult =
+        s.toResult().copy(repEnter = detector.learned())
     private var lastTrackedAt = Long.MIN_VALUE / 2
 
     /**

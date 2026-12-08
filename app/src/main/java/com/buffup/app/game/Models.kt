@@ -282,6 +282,19 @@ data class GameSave(
     val reminderMinutes: Int = 18 * 60,
     val workoutsLogged: Int = 0,
     val recordsSet: Int = 0,
+    /**
+     * How deep a rep of each move has to go to count, learned from this hero's own range so a
+     * shorter range still scores. Missing moves use the default.
+     */
+    val repEnter: Map<Exercise, Float> = emptyMap(),
+    /** Records for moves the hero added themselves, by [Gym.customKey]. */
+    val customBests: Map<String, LiftBest> = emptyMap(),
+    /** Moves the hero added themselves, newest first. */
+    val customLifts: List<CustomLift> = emptyList(),
+    /** A workout being logged right now, kept so closing the app loses nothing. */
+    val draftLog: List<LogEntry>? = null,
+    /** Seconds of rest the timer starts after each ticked set. */
+    val restSeconds: Int = 90,
 )
 
 /** What a finished battle or training session reports back. */
@@ -298,6 +311,8 @@ data class BattleResult(
     /** Monsters defeated, out of [waves]. */
     val kills: Int = if (won && stage != null) stage.waves.size else 0,
     val waves: Int = stage?.waves?.size ?: 0,
+    /** The rep depth the camera learned for each move during this session. */
+    val repEnter: Map<Exercise, Float> = emptyMap(),
 )
 
 data class RewardSummary(
